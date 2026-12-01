@@ -1,6 +1,7 @@
 # [HPEN] AI 네트워킹의 미래! 그리고, 워크로드에서 쿨링까지, eSON & eSUN
 
-> 🌐 **웹 발표 바로가기 (GitHub Pages)**: https://out8484.github.io/PT_HPEN_AI_Networking_eSON_eSUN/  
+> 🌐 **Streamlit 발표 포털**: https://pt-hpen-ai-networking-eson-esun.streamlit.app/  
+> 🖥️ **웹 발표 바로가기 (GitHub Pages)**: https://out8484.github.io/PT_HPEN_AI_Networking_eSON_eSUN/  
 > 🎙️ **듀얼 모니터 발표자 전용 창**: https://out8484.github.io/PT_HPEN_AI_Networking_eSON_eSUN/?presenter=1
 
 **2026 HPE Discover More Seoul** 발표 자료(`v2.6`, 총 40장)를 웹 브라우저만으로 어디서나 바로 발표할 수 있도록 변환한 인터랙티브 HTML 프레젠테이션입니다.
