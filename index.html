@@ -7,7 +7,7 @@
   <style>
     :root {
       --hpe-green: #01a982;
-      --hpe-green-glow: rgba(1, 169, 130, 0.45);
+      --hpe-green-glow: rgba(1, 169, 130, 0.5);
       --bg-stage: #05080f;
       --bg-panel: #0e1525;
       --bg-card: #162033;
@@ -15,6 +15,8 @@
       --text-main: #f1f5f9;
       --text-sub: #94a3b8;
       --accent-cyan: #38bdf8;
+      --morph-dur: 720ms;
+      --pop-dur: 660ms;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -32,7 +34,7 @@
       flex: 1; height: 100%;
       display: flex; align-items: center; justify-content: center;
       position: relative; overflow: hidden;
-      background: radial-gradient(circle at 50% 50%, #0d1526 0%, #03050a 100%);
+      background: radial-gradient(circle at 50% 50%, #0d1628 0%, #03050a 100%);
     }
 
     .slide-frame {
@@ -41,49 +43,149 @@
       aspect-ratio: 16 / 9;
       max-height: 100vh;
       background: #000;
-      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.85), 0 0 1px rgba(255, 255, 255, 0.12);
+      box-shadow: 0 28px 90px rgba(0, 0, 0, 0.9), 0 0 1px rgba(255, 255, 255, 0.14);
       overflow: hidden;
+      perspective: 1400px;
+      transform-style: preserve-3d;
     }
 
-    /* Double-buffered Slide Layers for Silky-Smooth Step & Transition Animations */
+    /* Double-buffered Slide Layers */
     .slide-layer {
       position: absolute; inset: 0;
       width: 100%; height: 100%;
       object-fit: contain; display: block;
-      will-change: opacity, clip-path, transform;
+      will-change: transform, opacity, filter, clip-path;
+      backface-visibility: hidden;
     }
-    #slide-img-back { z-index: 1; opacity: 1; }
-    #slide-img-front { z-index: 2; opacity: 1; }
+    #slide-img-back { z-index: 1; }
+    #slide-img-front { z-index: 2; }
 
-    /* Transition Keyframes */
-    @keyframes animStepFade {
-      from { opacity: 0; }
-      to   { opacity: 1; }
+    /* Extracted Transparent Element Overlay (Spring Layer-Pop!) */
+    #step-overlay-img {
+      position: absolute;
+      z-index: 5;
+      display: none;
+      pointer-events: none;
+      will-change: transform, opacity, filter;
     }
-    @keyframes animSlideMorph {
-      from { opacity: 0; transform: scale(1.018); }
-      to   { opacity: 1; transform: scale(1); }
+
+    /* Ambient HPE Green Light Sweep during Morph */
+    #morph-light-sweep {
+      position: absolute; inset: 0; z-index: 6;
+      pointer-events: none; opacity: 0;
+      background: linear-gradient(108deg, transparent 20%, rgba(1, 169, 130, 0.14) 48%, rgba(56, 189, 248, 0.10) 54%, transparent 80%);
+      transform: translateX(-110%);
     }
-    @keyframes animSlideWipe {
-      from { opacity: 0.4; clip-path: inset(0 100% 0 0); }
-      to   { opacity: 1;   clip-path: inset(0 0 0 0); }
+    .run-sweep { animation: morphSweep var(--morph-dur) cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    @keyframes morphSweep {
+      0%   { opacity: 0; transform: translateX(-110%); }
+      35%  { opacity: 1; }
+      100% { opacity: 0; transform: translateX(110%); }
     }
-    @keyframes animSlideSplit {
-      from { opacity: 0.3; clip-path: inset(0 50% 0 50%); }
-      to   { opacity: 1;   clip-path: inset(0 0 0 0); }
+
+    /* === 1. CINEMATIC OPTICAL MORPH (Outgoing + Incoming Simultaneously) === */
+    @keyframes morphOutFwd {
+      0%   { opacity: 1; transform: scale(1) translate3d(0, 0, 0); filter: blur(0px) brightness(1); }
+      100% { opacity: 0; transform: scale(1.075) translate3d(-2.5%, 0, 0); filter: blur(10px) brightness(0.55); }
     }
-    .fx-step  { animation: animStepFade 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-    .fx-fade  { animation: animStepFade 0.42s ease forwards; }
-    .fx-morph { animation: animSlideMorph 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-    .fx-wipe  { animation: animSlideWipe 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-    .fx-split { animation: animSlideSplit 0.46s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    @keyframes morphInFwd {
+      0%   { opacity: 0; transform: scale(0.925) translate3d(2.5%, 0, 0); filter: blur(10px) brightness(1.15); }
+      60%  { opacity: 1; filter: blur(1.5px) brightness(1.04); }
+      100% { opacity: 1; transform: scale(1) translate3d(0, 0, 0); filter: blur(0px) brightness(1); }
+    }
+    @keyframes morphOutBack {
+      0%   { opacity: 1; transform: scale(1) translate3d(0, 0, 0); filter: blur(0px) brightness(1); }
+      100% { opacity: 0; transform: scale(0.925) translate3d(2.5%, 0, 0); filter: blur(10px) brightness(0.55); }
+    }
+    @keyframes morphInBack {
+      0%   { opacity: 0; transform: scale(1.075) translate3d(-2.5%, 0, 0); filter: blur(10px) brightness(1.15); }
+      60%  { opacity: 1; filter: blur(1.5px) brightness(1.04); }
+      100% { opacity: 1; transform: scale(1) translate3d(0, 0, 0); filter: blur(0px) brightness(1); }
+    }
+
+    /* === 2. 3D DEPTH-MORPH (Sleek Keynote/Apple Depth Glide) === */
+    @keyframes depthOutFwd {
+      0%   { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotateY(0deg); filter: blur(0px) brightness(1); }
+      100% { opacity: 0; transform: translate3d(-4.5%, 0, -90px) scale(0.92) rotateY(4deg); filter: blur(6px) brightness(0.45); }
+    }
+    @keyframes depthInFwd {
+      0%   { opacity: 0; transform: translate3d(5.5%, 0, 60px) scale(1.05) rotateY(-4deg); filter: blur(7px) brightness(1.12); }
+      65%  { opacity: 1; filter: blur(1px) brightness(1.02); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotateY(0deg); filter: blur(0px) brightness(1); }
+    }
+    @keyframes depthOutBack {
+      0%   { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotateY(0deg); filter: blur(0px) brightness(1); }
+      100% { opacity: 0; transform: translate3d(4.5%, 0, -90px) scale(0.92) rotateY(-4deg); filter: blur(6px) brightness(0.45); }
+    }
+    @keyframes depthInBack {
+      0%   { opacity: 0; transform: translate3d(-5.5%, 0, 60px) scale(1.05) rotateY(4deg); filter: blur(7px) brightness(1.12); }
+      65%  { opacity: 1; filter: blur(1px) brightness(1.02); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotateY(0deg); filter: blur(0px) brightness(1); }
+    }
+
+    /* === 3. SMOOTH WIPE / SPLIT MORPH === */
+    @keyframes wipeInFwd {
+      0%   { opacity: 0.25; transform: scale(1.03); clip-path: inset(0 100% 0 0); filter: blur(4px); }
+      100% { opacity: 1;    transform: scale(1);    clip-path: inset(0 0 0 0);    filter: blur(0px); }
+    }
+    @keyframes splitInFwd {
+      0%   { opacity: 0.2; transform: scale(0.96); clip-path: inset(0 48% 0 48%); filter: blur(5px); }
+      100% { opacity: 1;   transform: scale(1);    clip-path: inset(0 0 0 0);     filter: blur(0px); }
+    }
+    @keyframes simpleFadeIn {
+      0%   { opacity: 0; }
+      100% { opacity: 1; }
+    }
+
+    /* === 4. INDIVIDUAL ELEMENT SPRING LAYER-POP (51 Click-Steps!) === */
+    @keyframes popFromLeft {
+      0%   { opacity: 0; transform: translate3d(-52px, 0, 0) scale(0.88); filter: blur(5px) drop-shadow(0 0 26px rgba(1, 169, 130, 0.95)); }
+      55%  { opacity: 1; transform: translate3d(4px, 0, 0) scale(1.02);   filter: blur(0px) drop-shadow(0 0 18px rgba(1, 169, 130, 0.65)); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1);        filter: blur(0px) drop-shadow(0 0 0 transparent); }
+    }
+    @keyframes popFromRight {
+      0%   { opacity: 0; transform: translate3d(52px, 0, 0) scale(0.88);  filter: blur(5px) drop-shadow(0 0 26px rgba(1, 169, 130, 0.95)); }
+      55%  { opacity: 1; transform: translate3d(-4px, 0, 0) scale(1.02);  filter: blur(0px) drop-shadow(0 0 18px rgba(1, 169, 130, 0.65)); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1);        filter: blur(0px) drop-shadow(0 0 0 transparent); }
+    }
+    @keyframes popFromBottom {
+      0%   { opacity: 0; transform: translate3d(0, 42px, 0) scale(0.86);  filter: blur(5px) drop-shadow(0 0 26px rgba(1, 169, 130, 0.95)); }
+      55%  { opacity: 1; transform: translate3d(0, -3px, 0) scale(1.025); filter: blur(0px) drop-shadow(0 0 18px rgba(1, 169, 130, 0.65)); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1);        filter: blur(0px) drop-shadow(0 0 0 transparent); }
+    }
+    @keyframes popFromTop {
+      0%   { opacity: 0; transform: translate3d(0, -40px, 0) scale(0.88); filter: blur(5px) drop-shadow(0 0 26px rgba(56, 189, 248, 0.95)); }
+      55%  { opacity: 1; transform: translate3d(0, 3px, 0) scale(1.02);   filter: blur(0px) drop-shadow(0 0 18px rgba(56, 189, 248, 0.65)); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1);        filter: blur(0px) drop-shadow(0 0 0 transparent); }
+    }
+    @keyframes popMorphExit {
+      0%   { opacity: 0; transform: scale(1.04); filter: blur(6px) drop-shadow(0 0 20px rgba(251, 113, 133, 0.85)); }
+      50%  { opacity: 1; filter: blur(1px) drop-shadow(0 0 12px rgba(251, 113, 133, 0.4)); }
+      100% { opacity: 1; transform: scale(1);    filter: blur(0px) drop-shadow(0 0 0 transparent); }
+    }
+
+    .out-morph-fwd { animation: morphOutFwd var(--morph-dur) cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .in-morph-fwd  { animation: morphInFwd  var(--morph-dur) cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .out-morph-bck { animation: morphOutBack var(--morph-dur) cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .in-morph-bck  { animation: morphInBack  var(--morph-dur) cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    .out-depth-fwd { animation: depthOutFwd var(--morph-dur) cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .in-depth-fwd  { animation: depthInFwd  var(--morph-dur) cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .out-depth-bck { animation: depthOutBack var(--morph-dur) cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .in-depth-bck  { animation: depthInBack  var(--morph-dur) cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    .in-wipe       { animation: wipeInFwd var(--morph-dur) cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .in-split      { animation: splitInFwd var(--morph-dur) cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .in-simple     { animation: simpleFadeIn 300ms ease forwards; }
+
+    .pop-from-left   { animation: popFromLeft   var(--pop-dur) cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .pop-from-right  { animation: popFromRight  var(--pop-dur) cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .pop-from-bottom { animation: popFromBottom var(--pop-dur) cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .pop-from-top    { animation: popFromTop    var(--pop-dur) cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .pop-exit        { animation: popMorphExit  var(--pop-dur) cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 
     /* Embedded Video Overlay */
-    .video-overlay {
-      position: absolute; inset: 0; display: none;
-      align-items: center; justify-content: center;
-      background: rgba(0, 0, 0, 0.94); z-index: 12;
-    }
+    .video-overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.94); z-index: 12; }
     .video-overlay.active { display: flex; }
     .video-overlay video { width: 100%; height: 100%; object-fit: contain; }
     .video-launch-pill {
@@ -95,12 +197,7 @@
       box-shadow: 0 8px 28px var(--hpe-green-glow); z-index: 15;
     }
     .video-launch-pill:hover { transform: scale(1.05); }
-    .video-close-btn {
-      position: absolute; top: 16px; right: 16px; z-index: 20;
-      background: rgba(15, 23, 42, 0.88); color: #fff;
-      border: 1px solid #475569; padding: 6px 12px; border-radius: 7px;
-      font-size: 12px; font-weight: 700; cursor: pointer;
-    }
+    .video-close-btn { position: absolute; top: 16px; right: 16px; z-index: 20; background: rgba(15, 23, 42, 0.88); color: #fff; border: 1px solid #475569; padding: 6px 12px; border-radius: 7px; font-size: 12px; font-weight: 700; cursor: pointer; }
     .video-close-btn:hover { background: #dc2626; }
 
     #draw-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 14; pointer-events: none; }
@@ -114,7 +211,7 @@
     }
 
     .progress-track { position: fixed; bottom: 0; left: 0; right: 0; height: 3px; background: rgba(255,255,255,0.08); z-index: 40; }
-    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--hpe-green), var(--accent-cyan)); transition: width 0.25s ease; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--hpe-green), var(--accent-cyan)); transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1); }
 
     /* Bottom Floating HUD */
     .hud-bar {
@@ -122,7 +219,7 @@
       background: rgba(14, 21, 37, 0.88); backdrop-filter: blur(12px);
       border: 1px solid rgba(148, 163, 184, 0.24);
       border-radius: 999px; padding: 6px 14px;
-      display: flex; align-items: center; gap: 6px;
+      display: flex; align-items: center; gap: 5px;
       box-shadow: 0 12px 35px rgba(0, 0, 0, 0.6);
       z-index: 50; transition: opacity 0.3s ease, transform 0.3s ease;
     }
@@ -139,14 +236,10 @@
     .hud-sep { width: 1px; height: 18px; background: rgba(148, 163, 184, 0.25); margin: 0 2px; }
     .slide-counter { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; font-weight: 800; color: #fff; padding: 0 6px; cursor: pointer; }
 
-    /* Step Indicator Dots */
     .step-dots { display: inline-flex; align-items: center; gap: 4px; padding: 0 4px; }
-    .step-dot {
-      width: 7px; height: 7px; border-radius: 50%;
-      background: rgba(148, 163, 184, 0.35); cursor: pointer; transition: all 0.18s;
-    }
+    .step-dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(148, 163, 184, 0.35); cursor: pointer; transition: all 0.2s; }
     .step-dot.done { background: var(--hpe-green); }
-    .step-dot.current { background: #5eead4; transform: scale(1.3); box-shadow: 0 0 8px var(--hpe-green); }
+    .step-dot.current { background: #5eead4; transform: scale(1.35); box-shadow: 0 0 8px var(--hpe-green); }
 
     .top-pill {
       position: fixed; top: 14px; left: 18px;
@@ -160,10 +253,7 @@
     .top-pill.auto-hidden { opacity: 0; pointer-events: none; }
     .hpe-dot { width: 8px; height: 8px; border-radius: 2px; background: var(--hpe-green); box-shadow: 0 0 8px var(--hpe-green); }
 
-    aside.notes-panel {
-      width: 0; background: var(--bg-panel); border-left: 0 solid var(--border);
-      display: flex; flex-direction: column; overflow: hidden; transition: width 0.25s ease; z-index: 30;
-    }
+    aside.notes-panel { width: 0; background: var(--bg-panel); border-left: 0 solid var(--border); display: flex; flex-direction: column; overflow: hidden; transition: width 0.25s ease; z-index: 30; }
     aside.notes-panel.open { width: 390px; border-left-width: 1px; }
     .notes-header { padding: 14px 16px; background: var(--bg-card); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
     .notes-body { flex: 1; padding: 16px; overflow-y: auto; font-size: 14.5px; line-height: 1.72; color: #e2e8f0; white-space: pre-wrap; user-select: text; }
@@ -212,6 +302,8 @@
       <div class="slide-frame" id="slide-frame">
         <img id="slide-img-back" class="slide-layer" src="" alt="" />
         <img id="slide-img-front" class="slide-layer" src="" alt="Slide" />
+        <img id="step-overlay-img" src="" alt="" />
+        <div id="morph-light-sweep"></div>
         <canvas id="draw-canvas"></canvas>
 
         <button class="video-launch-pill" id="video-launch-btn" onclick="openVideoOverlay()">▶ 슬라이드 동영상 재생 (V)</button>
@@ -292,14 +384,15 @@
     <span class="step-dots" id="step-dots"></span>
     <button class="hud-btn" onclick="nextAction()" title="다음 스텝/슬라이드 (→ / Space)">▶</button>
     <div class="hud-sep"></div>
+    <button class="hud-btn active" id="btn-fx-mode" onclick="cycleFxMode()" title="모핑 애니메이션 스타일 전환 (M)">✨ 모핑</button>
     <button class="hud-btn" id="btn-grid" onclick="toggleGrid()" title="전체 목록 (G)">⊞ 목록</button>
     <button class="hud-btn" id="btn-notes" onclick="toggleNotes()" title="발표자 노트 (N)">📝 노트</button>
     <button class="hud-btn" onclick="openPresenterWindow()" title="듀얼 모니터 발표자 창 (P)">🎙️ 발표자창</button>
-    <button class="hud-btn" onclick="toggleSearch()" title="검색 (/)">🔍 검색</button>
+    <button class="hud-btn" onclick="toggleSearch()" title="검색 (/)">🔍</button>
     <div class="hud-sep"></div>
-    <button class="hud-btn" id="btn-laser" onclick="toggleLaser()" title="레이저 포인터 (L)">🔴 레이저</button>
-    <button class="hud-btn" id="btn-draw" onclick="toggleDraw()" title="판서 (D / C:지우기)">✏️ 판서</button>
-    <button class="hud-btn" onclick="toggleFullscreen()" title="전체화면 (F)">⛶ 전체</button>
+    <button class="hud-btn" id="btn-laser" onclick="toggleLaser()" title="레이저 포인터 (L)">🔴</button>
+    <button class="hud-btn" id="btn-draw" onclick="toggleDraw()" title="판서 (D / C:지우기)">✏️</button>
+    <button class="hud-btn" onclick="toggleFullscreen()" title="전체화면 (F)">⛶</button>
     <button class="hud-btn" onclick="toggleHelp()" title="단축키 (?)">?</button>
   </div>
 
@@ -310,7 +403,7 @@
   <!-- Grid Modal -->
   <div class="overlay-modal" id="modal-grid">
     <div class="modal-top">
-      <div style="font-size:18px; font-weight:800;">⊞ 전체 슬라이드 목록 (40장 · 클릭 애니메이션 51단계 포함)</div>
+      <div style="font-size:18px; font-weight:800;">⊞ 전체 슬라이드 목록 (40장 · 시네마틱 모핑 &amp; 51단계 클릭 빌드)</div>
       <button class="hud-btn active" onclick="toggleGrid()">✕ 닫기 (Esc)</button>
     </div>
     <div class="grid-container" id="grid-container"></div>
@@ -330,13 +423,14 @@
   <div class="overlay-modal" id="modal-help" style="align-items:center; justify-content:center;">
     <div style="background:var(--bg-panel); border:1px solid var(--border); border-radius:14px; padding:24px 28px; max-width:540px; width:92%;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-        <h3 style="color:var(--hpe-green); font-size:17px;">⌨️ 발표 단축키 안내 (애니메이션 빌드 지원)</h3>
+        <h3 style="color:var(--hpe-green); font-size:17px;">⌨️ 발표 단축키 안내 (시네마틱 모핑 엔진)</h3>
         <button class="hud-btn" onclick="toggleHelp()">✕</button>
       </div>
       <div style="display:grid; grid-template-columns:150px 1fr; gap:9px 14px; font-size:13.5px; line-height:1.5;">
-        <b style="color:#38bdf8;">→ / Space / PageDown</b><span>다음 클릭 애니메이션 단계 (또는 다음 슬라이드)</span>
-        <b style="color:#38bdf8;">← / Backspace</b><span>이전 클릭 애니메이션 단계 (또는 이전 슬라이드)</span>
+        <b style="color:#38bdf8;">→ / Space / 클릭</b><span>다음 애니메이션 스텝 (스프링 등장) / 다음 슬라이드 모핑</span>
+        <b style="color:#38bdf8;">← / Backspace</b><span>이전 애니메이션 스텝 / 역방향 모핑</span>
         <b style="color:#38bdf8;">Shift + → / ←</b><span>애니메이션 건너뛰고 바로 다음/이전 슬라이드 이동</span>
+        <b style="color:#38bdf8;">M</b><span>모핑 스타일 전환 (시네마틱 모핑 / 울트라 3D / 심플)</span>
         <b style="color:#38bdf8;">F / P / N</b><span>전체화면(F) · 듀얼모니터 발표자창(P) · 노트(N)</span>
         <b style="color:#38bdf8;">G / /</b><span>40장 썸네일 그리드(G) · 본문/노트 검색(/)</span>
         <b style="color:#38bdf8;">V</b><span>동영상 슬라이드(10·23번) 동영상 재생/닫기</span>
@@ -346,21 +440,22 @@
   </div>
 
   <script>
-    const SLIDES = [{"index": 1, "hidden": false, "title": "Slide 1", "text": "", "notes": "", "image": "assets/slides/slide_01.jpg", "video": null, "steps": ["assets/slides/slide_01.jpg"], "trans": "fade"}, {"index": 2, "hidden": false, "title": "AI 네트워킹의 미래!  “상상 그 이상의 속도 1.6Tbps, 그 엄청난 속도와 열 전쟁“", "text": "AI 네트워킹의 미래!  “상상 그 이상의 속도 1.6Tbps, 그 엄청난 속도와 열 전쟁“\nJoe Kim(김승환) | HPE\nConfidential | Authorized HPE Partner Use Only\n2\n#수냉스위치 #Liquid Cooled Switch #QFX5250 #1.6Tbps #ORv3 #Blind Mate", "notes": "대주제 : \"AI 네트워킹의 미래!  그리고, 워크로드에서 쿨링까지\"\n소주제 :\n1. 상상 그 이상의 속도! 1.6T 이더넷 그 엄청난 속도에 따른 열 전쟁!\n2. 수냉 하드웨어 스위치의 혁신: ORv3, Direct Liquid Cooling, Blind Mate\n#수냉스위치 #Liquid Cooled Switch #QFX5250 #1.6Tbps #ORv3 #Blind Mate", "image": "assets/slides/slide_02.jpg", "video": null, "steps": ["assets/slides/slide_02.jpg"], "trans": "fade"}, {"index": 3, "hidden": false, "title": "HPE", "text": "HPE\nJuniper Networking\n우리는\n세상을\n연결 합니다.", "notes": "우리는 세상을 연결합니다.\n“The Map of Internet” 인류 최고의 엔지니어링 산물\nㅇ 과학자 + 예술가: “인터넷의 형이상학적 연결성을 시각적으로 표현”\nㅇ 우리 모두를 연결하는 힘\nㅇ OPTE project: BGP + Ranking algorithm (University of Oregon Route Views Project)\nㅇ Red: Asia, White: USA\n우리, 여기 계신 모든 분들은 이 하나하나의 연결성을 만들고, 저 또한, 세상을 연결한다는 자부심 가지고 있습니다.\nㅇ 우리는 이렇게 멋진 일을 하고 있습니다.\n저는 세상을 연결하는 일원 중 하나인 HPE 김승환 입니다.\n여기 방문해주신 모든 분들과의 만남으로, 매우 행복한 시간입니다\n세상을 연결하는 사람들의 얘기를 시작해 보겠습니다.\n>>> 말을 다 한 후 인사 하기!", "image": "assets/slides/slide_03.jpg", "video": null, "steps": ["assets/slides/slide_03.jpg"], "trans": "fade"}, {"index": 4, "hidden": false, "title": "Networking for", "text": "Networking for\nA!", "notes": "또 다른 인류가 만든 그 신비한 연결성 = AI Cluster 를 위한 Interconnection\nㅇ AI Networking 또는 AI Cluster\nㅇ Networking for AI\n그 신비로운 연결성이 요구하는 1.6T, 상상 그 이상의 압도적인 속도\n그리고, 초고성능이 필수로 수반하는 열 전쟁! 업계 최초 100% 수냉 스위치! 그 하드웨어 혁신까지.\n\"AI 네트워킹의 미래!  그리고, 워크로드에서 쿨링까지”: Cooling  수냉 스위치 MEP\nHPE의 “네트워킹”과 연관된 2가지 관점 AI POV(point of view)\n- AI for Networking: 네트워크 문제 진단과 해결\n- Networking for AI: 그 AI 를 위한 인프라", "image": "assets/slides/slide_04.jpg", "video": null, "steps": ["assets/slides/slide_04.jpg"], "trans": "prstTrans"}, {"index": 5, "hidden": false, "title": "AI 가 만들어내는 트래픽이 뭐가 그렇게", "text": "AI 가 만들어내는 트래픽이 뭐가 그렇게\n유별 나길래 새로운 네트워킹이 필요한지?", "notes": "AI 가 만들어내는 트래픽이 뭐가 그렇게 유별 나길래 새로운 네트워킹이 필요한지?\nㅇ 그 핵심은 트래픽 패턴과 규모 = “Bursty!”\nㅇ 가장 느린 작업이 전체 JCT를 결정\nAI 네트워킹이 특별해야 하는 이유\nㅇ 인터넷과 근복적으로 다른 것은 알겠는데, 정확히 무엇이 다른지?\nGPU Cluster = One BIG Computer --- “Jitter is Matter”\nㅇ 수천/수만개의 GPU들이 잘 조율된 오케스트라로의 협주곡 연주\nㄴ 연주가 끝났는데 “큰북 (Bass Drum) & 심벌즈 (Cymbals)” 를 안치고 또는 불협 화음\nㅇ Synchronous 특성 -> OK GO! Problem\nㅇ 불협 화음 = Loss/Latency -> Jitter: 1개의 GPU 노드 연산 지연 -> 모든 GPU 대기 필요\n1. Stepping\n2. P95, P99 -> 소용 없음\n3. Tail Latency is all about.\n4. 장애 -> 이전 단계 복귀 -> 완료 -> 다음 단계", "image": "assets/slides/slide_05.jpg", "video": null, "steps": ["assets/slides/slide_05.jpg"], "trans": "prstTrans"}, {"index": 6, "hidden": false, "title": "GPU 사용량", "text": "GPU 사용량\n파워 사용량\n총 클러스터 사용량\n각 노드별 사용량", "notes": "고객사 이더넷 AI Cluster 를 통한 실제 정보\n워크 로드 생성 중\nㅇ 파워, CPU 사용량\nㅇ 한 개의 스위치, 전체 Cluster 스위치의 트래픽 규모/패턴\n1. AI 워크로드의 신비한 특성인 “Bursty!” 를 쉽게 알 수 있습니다.\nㅇ 1) 대용량 트래픽이 2) 매우 짧은 간격으로 3) 지속적으로 4) Line Rate 속도\nㄴ Elephant Flow\nㄴ OK! GO! problem\n2. 병목(Congestion), Bottleneck -> HOL -> 대기\nㅇ 수만개의 GPU 가 동시에 트래픽 전송\nㅇ 대용량 트래픽(코끼리)  차선 점유  Congestion  HoL  Loss, Jitter\nㅇ Collective Communication, Parallel Processing\n3. Lossless & Tail Latency\nㅇ IB, DCQCN, LB 기능으로 해결  RoCEv2 인프라\n해결 책으로, DCQCN / DLB 그리고, MRC / MetaRoCE 의 적용", "image": "assets/slides/slide_06_s1.jpg", "video": null, "steps": ["assets/slides/slide_06_s0.jpg", "assets/slides/slide_06_s1.jpg"], "trans": "fade"}, {"index": 7, "hidden": false, "title": "A Very Fast Migration.. 테라비트 시대로 향하는 AI 네트워킹", "text": "A Very Fast Migration.. 테라비트 시대로 향하는 AI 네트워킹\nsource: Dell’Oro “AI Back-End Network Spending Set to Surpass $100B through 2029 with Ethernet Gaining Momentum”\nEthernet vs Infiniband 크로스 포인트", "notes": "기존에는 주로 IB 사용\nㅇ 그리고, 이 신비로운 AI 네트워킹 세상이 -> 테라비트 시대로 향하면서\n최근 괄목할 만한 이더넷 AI 클러스터 성장\nㅇ 기존 주를 이루던 Infiniband vs Ethernet 골든 크로스\nㅇ B300 GPU mainstream -> Ethernet 활성화(Open Ethernet + Spectrum)\n>>> 다음 페이지 (그 자세한 속을 들여다 보자!)\nA Very Fast Migration...\nfrom InfiniBand to Ethernet in AI Back-End Networks\n1. Vendor Diversity\n2. RoCEv2 인프라를 위한 DCQCN/LB 기술 성숙도 (LossLess)\n3. 차세대 이더넷 기술 = UEC 출시\n4. NVIDIA 의 이더넷 생태계 확장: Spectrum-X\n표준의 힘 --> Open Ethernet  벤더 다양성  무한 경쟁  기술 혁신", "image": "assets/slides/slide_07.jpg", "video": null, "steps": ["assets/slides/slide_07.jpg"], "trans": "fade"}, {"index": 8, "hidden": false, "title": "N5", "text": "N5\nN6\nN7\nN8\nN1\nN2\nN3\nN4\nN5\nN6\nN7\nN8\nN1\nN2\nN3\nN4\nScale-Up\nUALoE, NVLINK\nAI Clusters are Network-Bounded.\nGPU가 아무리 빨라도, 통신이 느리면 소용없다.\n14.4Tbps\nScale-Out\n400G\n800G\nAI 작업 시간의 33%가\n네트워크 응답을 기다리는 데 소", "notes": "이런 AI Workload 의 Bursty! 한 속성이 무엇으로 인해 기인하는지?\nㅇ 그 속을 Deep Dive 해보자\n최신 Meta 보고서에 따르면,\nㅇ AI 작업 시간의 33%가 네트워크 응답을 기다리는 데 소요될 정도로 지연 시간은 AI 성능에 치명적인 영향\nㄴ Exposed Networking Time: 워크로드가 네트워크 상에 있어서, GPU 가 연산을 기다림\n>>> click\n우리는 이를 AI clusters are Network-Bounded.\nㅇ 즉, AI 클러스터 성능이 네트워크에 메여 있다.\n왜? 네트워크에 메여 있는지... 그 안을 파보자\n보통 8-way GPU 사용 & 8개의 NIC 을 가짐\nㅇ 그런데, B300 HBM3e 64Tbps 초 고대역폭 -> 초 고속 연산 지원\nㅇ GPU 노드 내부에는 전용의 스위치가 있음\nㄴ Scale-Up NW = 14.4 Tbps vs NIC = 400/800G\nSoftware 적인 성능 향상(DCQCN, LB)으론 부족\nㄴ HW 혁신이 없이는 AI Cluster 의 성능을 높일 수 없다는 결론\n>>> click\nGPU 가 아무리 빨라도 통신이 느리면 소용 없다.\nㅇ 빛의 속도는 불면, 그 양 즉, bandwidth 가 높아 지고 있음", "image": "assets/slides/slide_08_s2.jpg", "video": null, "steps": ["assets/slides/slide_08_s0.jpg", "assets/slides/slide_08_s1.jpg", "assets/slides/slide_08_s2.jpg"], "trans": "fade"}, {"index": 9, "hidden": false, "title": "H/W is ”HOT” again!", "text": "H/W is ”HOT” again!", "notes": "그래서, 하드웨어의 혁신이 필요!\nHW is now HOT again!\nㅇ 하드웨어가 뜨거워 지고 있습니다.\nㅇ 하드웨어가 다시 뜨고 있습니다.\n그럼 영상을 통해 먼저 만나 보시죠.\n>>> click", "image": "assets/slides/slide_09.jpg", "video": null, "steps": ["assets/slides/slide_09.jpg"], "trans": "wipe"}, {"index": 10, "hidden": false, "title": "Slide 10", "text": "", "notes": "오늘의 두 주인공을 소개합니다.\nㅇ QFX5250 / QFX5252\n대학생일때, 10Mbps 였던 이더넷이\n1. 상상 그 이상의 속도! 1.6Tbps 이더넷!\n2. 그리고 초 저지연(400ns)/초 고성능의 압도적인 성능!\n3. 압도적인 성능에 따른 열전쟁을 해결하기 위한 – 업계 최초 “100%” Liquid Cooled 스위치\n4. 그리고, 메모리 패브릭 == Scale-UP 스위치\n국내 최초로! 2 개의 혁신적인 하드웨어를 소개 합니다.\n얼마나 더 고속이 될지 상상이 안 된다.\n>>> click\n영상 끝나고 손을 살짝 벌리면서, Thank you\n그 시작은 오늘 이 두개의 하드웨어를 통해 상상해 보시죠.\nQFX5250 Scale-Out 스위치! QFX5252 Scale-Up 스위치!", "image": "assets/slides/slide_10.jpg", "video": "assets/media/media1.mp4", "steps": ["assets/slides/slide_10.jpg"], "trans": "morph"}, {"index": 11, "hidden": false, "title": "ASIC 칩셋의 전력 소모와 발열이 임계치에 도달", "text": "ASIC 칩셋의 전력 소모와 발열이 임계치에 도달\n공랭(Air Cooling)의 한계로,\n액체 냉각(Liquid Cooling)이 AI DC 인프라의 핵심\n수냉 스위치 내부에 MEP 파헤 치기!\n하드웨어의 미래:\n1.6Tbps\nLiquid Cooled Switch\nASIC\nCold Plate\nCoolant", "notes": "상상 그 이상의 속도! 1.6T 이더넷\nㅇ 하드웨어가 뜨거워지고 있습니다.\n그런데 그 엄청난 속도는 엄청난 열을 발생 -> 열전쟁 시작\nㅇ “Hot Spot”\nㅇ 거대한 Fan의 공랭식으로 감당 안됨: “호~ 호~” 불어서 식힐 수 없음\n>>> click\nCold Plate\nㅇ Direct to Chip Liquid Cooling, AISC 에 부착된 금속판\nㅇ 냉각수(Coolant)가 내부 채널을 통해 순환하며 열을 직접 제거 (전도)\n액체냉각 해야 하는 이유\nㅇ 선풍기 30분, 계곡물 30분: 열용량 3000천배(열 흡수 능력)\n그래서 등장한 게 Liquid Cooling (액체 냉각)\nㅇ Air Cooling(공랭) 대비 35% 이상 전기비용 감소\nㅇ Fan 소음이 없고, 공간도 매우 적게 차지\n메우흥미로운 이야기", "image": "assets/slides/slide_11_s1.jpg", "video": null, "steps": ["assets/slides/slide_11_s0.jpg", "assets/slides/slide_11_s1.jpg"], "trans": "prstTrans"}, {"index": 12, "hidden": false, "title": "The Cooling Dilemma", "text": "The Cooling Dilemma\n공랭식(Air Cooling) 방식으로는 더 이상 감당할 수 없는 임계점\nCPU\nGPU\nSilicon Temp (Tcase)\nUnsustainable\nw/ Air cooling\n(지속 불가능한 공랭방식)", "notes": "현재 AI DC 내에서 엄청난 발열로 인한 쿨링 딜레마는..\nㅇ 공랭식(Air Cooling) 방식 -> 더 이상 감당할 수 없는 임계점 넘음\nx 축: 칩-집적도\ny 축: 온도\nGPU 에서 어느 순간 “기술 특이점” 발생: 온도 하키스틱 커브로 증가\n>>> click\nTcase(실리콘 패키지 표면/뚜껑 온도) 의 문제가 발생\nㅇ GPU 85도 이상  Thermal Throttling  에너지 효율 급감  치명적인 성능 저하\nㅇ GPU 막대한 자원 낭비\n빨강색 박스\nㅇ 공랭(Air Cooling) 방식으로 더 이상 감당할 수 없는 임계점 -> Tcase 안정적 유지 불가\n특히 실제 Chip 내 heatmap -> Hot Spot -> Tcase 를 한계 -> Liquid Cooling 필수 -> B300 -> 마지막 공랭 (11RU vs 5RU)\nㅇ 네트워크 == “ASIC”\nPUE(Power Usage Efficiency) 낮추는 노력\n&\n컴퓨팅 밀도 높이고, 전력 소비를 줄이는 유일한 방법\n냉각 효율의 한계\nㅇ 거대한 Heat Sink / Fan\nㅇ 서버 크기의 필연적 증가(공랭)\nㅇ 서버 실장 집적도 크게 감소\nㅇ 에너지 효율 급감으로 비용 증가", "image": "assets/slides/slide_12_s1.jpg", "video": null, "steps": ["assets/slides/slide_12_s0.jpg", "assets/slides/slide_12_s1.jpg"], "trans": "fade"}, {"index": 13, "hidden": false, "title": "QFX5250: Industry 1st 100% Liquid Cooled", "text": "QFX5250: Industry 1st 100% Liquid Cooled\nASIC\nCold Plate\nCPU\nCold Plate\nCage\nCold Plate\nDC\nBarklip\nOutlet\nInlet", "notes": "Open Ethernet 산업계 최초 100% 수냉 Scale-Out 스위치\n수냉을 위한 주요 컴포넌트: MEP\nㅇ 생소 but 흥미로운 기술, DC 설비 MEP into 수냉 스위치 MEP\n1. Cold Plate\nㅇ CPU, ASIC, Optic, D2D(power)\n2. Liquid 공급 Inlet/Outlet w/Manifold\nㅇ NO FAN -> Cooling pipe\nㅇ 일체형: Manifold 연결위한 호스 없음\n3. 전원 공급 Barklip (클립, 집게)\nㅇ NO 파워케이블, 파워 모듈 -> Power Brick\nOCP 표준에 따른 Component\nㅇ Liquid Cooling 위한 ORv3 Rack Compliance\nㅇ 1.6Tbps 를 지원하는 대규모의 AI 클러스터를 만들고, 초고속 연결을 위해서는 물리적인 혁신이 우선 필요\nDC MEP\nㅇ Mechanical: 공조설비  Chiller/CRAH/Container vs NO FAN/DLC/Cold-Plate/Cooling-Plate & BM\nㅇ Electrical:    전기설비  전기인입/PDU/UPS       vs Bus-Bar/BMC(plug-N-play) & BM\nㅇ Plumbing:   배관설비  Liquid배관/Loop(1, 2차) vs DQBM/Leakage-Detection & BM", "image": "assets/slides/slide_13_s5.jpg", "video": null, "steps": ["assets/slides/slide_13_s0.jpg", "assets/slides/slide_13_s1.jpg", "assets/slides/slide_13_s2.jpg", "assets/slides/slide_13_s3.jpg", "assets/slides/slide_13_s4.jpg", "assets/slides/slide_13_s5.jpg"], "trans": "prstTrans"}, {"index": 14, "hidden": false, "title": "QFX5250100% 1.6T Liquid Cooled", "text": "QFX5250100% 1.6T Liquid Cooled\nOverview\nHPC/AI Data Center\n1.6T Ethernet Scale-Out\n100% Liquid Cooling\n업계 최초  64포트 1.6Tbps\nAI/HPC 데이터 센터\nNO Fan, NO Tool", "notes": "Use Case:\n1. HPC/AI Data Center\n2. 1.6T Open Ethernet Scale-Out\n2. 100% Liquid Cooling Infra", "image": "assets/slides/slide_14.jpg", "video": null, "steps": ["assets/slides/slide_14.jpg"], "trans": "morph"}, {"index": 15, "hidden": false, "title": "QFX5250ORv3", "text": "QFX5250ORv3\nOverview\nHPC/AI Data Center\n100% Liquid Cooling\nScale-Out\nORv3 표준\n2OU(Open Unit), 21\"\n수냉 시스템 유지 보수 용이\n21\"\n2OU\n805mm", "notes": "ORv3 Compliance:\nㅇ 19”: 더이상 GPU서버 같은 고전력/고발열을 감당하기 힘들어\nㅇ OCP에서 제안 -> 폭/깊이가 더 넓은 랙\nㅇ W: 53.3(vs 46.5), H: 9.27(vs 8.89), Depth: 805mm (vs 670mm)\nㅇ 높고, 넓고, 깊다\n>>> click\n특징:\nㅇ 유지 보수 용이\n1. 후면 수냉 Manifold/호스/PDU/파워케이블 장착 -> 공간 부족 문제 해결\n2. 와이드 폭 + 중앙에 전용 전원공급바: 유지보수 용이\n3. 누구나 장착/실장 가능한 Toolless / Plug-and-Play 설계", "image": "assets/slides/slide_15.jpg", "video": null, "steps": ["assets/slides/slide_15.jpg"], "trans": "morph"}, {"index": 16, "hidden": false, "title": "QFX5250100% Liquid Cooling", "text": "QFX5250100% Liquid Cooling\nOverview\nAI/HPC Data Center\n100% Liquid Cooling\nScale-Out\n100% 수냉 시스템 설계\nDirect to Chip Liquid Cooling\nCold Plate", "notes": "100% Liquid Cooling 달성 목표!\nㅇ 하드웨어 스펙이 아닌, 엔지니어링 결과물\nㅇ NO FAN: 5% 마지막 엔지니어링\nCoolant 순환 설명\nㅇ 후면부에 Coolant 공급\nㅇ Manifold 에 Socket\nㅇ Switch에 Plug\nㅇ No 호스\n>>> click", "image": "assets/slides/slide_16.jpg", "video": null, "steps": ["assets/slides/slide_16.jpg"], "trans": "morph"}, {"index": 17, "hidden": false, "title": "Cold Plate: 95%", "text": "Cold Plate: 95%\nCold Plate\nMicrochannels\nASIC\nCoolant-In\n(PG25)\nCoolant-Out\nQFX5250Microchannel Architecture", "notes": "Microchannel Cold Plate Architecture\n2차 배관: TCS (Technical Cooling System) Loop\n2차 Technical Water 는 초 순수 수준의 liquid 필요\nㅇ PG25: 25% Propylene Glycol + 75% De-ionized water.\nㅇ 부동액: 유기산, 몸에 해롭지 않음\nㅇ Micro-Gel, Bio-Gel 로 인해 막힐 수 있음\nㅇ 미생물이 번식해서 Gel 형태로 되면 막힘\n10 LPM / 15-25 PSI, inlet 45C", "image": "assets/slides/slide_17_s1.jpg", "video": null, "steps": ["assets/slides/slide_17_s0.jpg", "assets/slides/slide_17_s1.jpg"], "trans": "morph"}, {"index": 18, "hidden": false, "title": "Riding Heat Sink", "text": "Riding Heat Sink\nQFX5250OSFP Flat-top 1.6T Optic\nHeat Sink\nFlat Top\nCold Plate\nRiding Heat Sink", "notes": "발열의 진짜 복병\nㅇ TH6: 1Kwatt\nㅇ 1.6T optic: 25~30W\nOptic Cage Cold Plate가 Optic 위에 Riding\nOSFP-RHS Optic 실장\nㅇ Riding Heat Sink: 스프링 장착 금속판이 모듈의 평평한 윗면을 눌러줌\nㅇ Cold Plate 가 닿으면서 냉각\nㅇ Flat top: 접촉 면적 늘림 -> Low Profile\nㅇ 일반 IHS 가 들어가지 않도록 설계\n>>> click\n95% 수냉 시스템이라고 했죠? 그 마지막 5%", "image": "assets/slides/slide_18_s2.jpg", "video": null, "steps": ["assets/slides/slide_18_s0.jpg", "assets/slides/slide_18_s1.jpg", "assets/slides/slide_18_s2.jpg"], "trans": "fade"}, {"index": 19, "hidden": false, "title": "마지막 5%의 엔지니어링!“Cooling Plate”", "text": "마지막 5%의 엔지니어링!“Cooling Plate”\nQFX5250Copper Plate & Heat Pipe\nCopper Plate\nHeat Pipe\nCopper Plate\nHeat Pipe\nCopper Plate\nHeat Pipe", "notes": "HPE의 일원의 성과 == “No FAN”\nㅇ DC 내 추가 공랭 설비 완벽 제거\nㅇ 나머지 잔열을 끌어 모음\n수냉 호스를 잠시 제거해 보겠습니다.\n>>> click\nCooling Plate (전도/열전달 플레이트)\nㅇ 부수 소자: 공랭 팬 X -> D2D, 소형 칩셋, 발열 낮은 소자 -> 열 축적 -> Thermal Path 설계\nㅇ Cooling Plate -> No Liquid -> Passive 열전도 -> 근처 Cold Plate로 열 전달\nCooper Plate & Heat Pipe\nㅇ 대류(공냉) 없음 -> 마지막 5% 냉각 달성 -> DC White Space 100%\nㅇ 소량의 순수 증류수(Water)나 특수 냉매가 진공 상태로 밀폐\nㅇ Phase Change: 액체 -> 기체, 일반 구리판 보다 수십배 열전도 빠름", "image": "assets/slides/slide_19_s1.jpg", "video": null, "steps": ["assets/slides/slide_19_s0.jpg", "assets/slides/slide_19_s1.jpg"], "trans": "morph"}, {"index": 20, "hidden": false, "title": "ORv3 21-inch Liquid Cooled Rack", "text": "ORv3 21-inch Liquid Cooled Rack", "notes": "수냉 냉각 (Liquid Cooling)\nㅇ 복잡, 많은 기술 필요\nㅇ OCP 표준 ORv3 랙으로 해결 -> 기막힌 기술 적용\nBlind-Mate 라는 아주 기가 막힌 기술\nㅇ 모든 구성요소가 공구 없이 설치 (Tooless)\nㅇ 전원 공급 장치 DC Busbar + Barklip\nㅇ 냉매 호스를 꼽고 하는 것을 방지 - Manifold 와 만나는 Inlet / Outlet\nㅇ Sliding 방식 Toolless 기술인 Blind Mate\nㅇ 미끄러지듯이 밀면 -> “찰칵” -> 자동으로 결착\nOCP\nㅇ DC내 모든 하드웨어 설계 -> 오픈소스 공유\nㅇ Open == Capex(설비 투자 절감), Opex(운영 유지보수 향상)\nㅇ 서버 / 스위치 / 랙 / 파워 / 수냉 시스템 등", "image": "assets/slides/slide_20_s3.jpg", "video": null, "steps": ["assets/slides/slide_20_s0.jpg", "assets/slides/slide_20_s1.jpg", "assets/slides/slide_20_s2.jpg", "assets/slides/slide_20_s3.jpg"], "trans": "fade"}, {"index": 21, "hidden": false, "title": "DC Busbar & Barklip", "text": "DC Busbar & Barklip\nQFX5250Blindmate", "notes": "가장 큰 특징 중 \"파워\"\n>>> click\n1. 중앙 DC Busbar, Barklip 유지보수 및 공간 효율\nㅇ NO 파워 케이블\nㅇ Rack내 PSU 부터 54V DC 공급\n2. AC to DC 변환 없음 -> 전력 효율 상승\n3. NO 파워 모듈 -> Power Brick (일체형 전력 공급 보드)\n4. 전기사고 막기 위해 : 접지가 먼저 닿음\nAI 시대가 오며 Bus Bar 의 공급 전력이 늘어나야 했음", "image": "assets/slides/slide_21_s1.jpg", "video": null, "steps": ["assets/slides/slide_21_s0.jpg", "assets/slides/slide_21_s1.jpg"], "trans": "fade"}, {"index": 22, "hidden": false, "title": "QFX5250Toolless", "text": "QFX5250Toolless\nInjector", "notes": "Toolless Injector\nㅇ No 드라이버\nㅇ No 랙볼트, Locking 후 Break 기능\nㅇ 충분히 밀고 들어가서, QC/DC busbar 와 만나야 함\nㅇ Insertion force", "image": "assets/slides/slide_22_s1.jpg", "video": null, "steps": ["assets/slides/slide_22_s0.jpg", "assets/slides/slide_22_s1.jpg"], "trans": "fade"}, {"index": 23, "hidden": false, "title": "QFX5250BMQC, UQDBM", "text": "QFX5250BMQC, UQDBM\nDripless Quick Connect", "notes": "Manifold = 대동맥, Coolant 를 공급\nㅇ 호스 없이, 누수 없이 Quick Connect 로 연결\nㅇ 살짝 어긋나도 들어감\nㅇ 유량: 10 LPM, 유압: 25-45PSI\nㅇ inlet: 7 ~ 45도\nCoolant : 인입 / 인출\nㅇ Plug on Rack\nㅇ Socket on Switch\n>>> 다음은 누수 관련\nBMQD\n- Blind Mate Quick Disconnect\nUQDB\n- Universal Quick Disconnect Blind-Mate Coupling", "image": "assets/slides/slide_23_s2.jpg", "video": "assets/media/media2.mp4", "steps": ["assets/slides/slide_23_s0.jpg", "assets/slides/slide_23_s1.jpg", "assets/slides/slide_23_s2.jpg"], "trans": "fade"}, {"index": 24, "hidden": false, "title": "QFX5250Leakage Sensor", "text": "QFX5250Leakage Sensor\n“Early & In-Operation” leakage detection\nFlexible PCB Leakage Sensor\nSealant\nSkived Fins\nCold Plate", "notes": "똑! 똑! 똑! 물이 새면 어떻 하죠?\nㅇ Early / In-Op 누수 감지 방법\n부팅 전(Early)부터 가동 중(In-Op)\nㅇ 2개의 Sequence\nㄴ 부팅 전 (BMC)  boot up 방지\nㄴ 부팅 후 (CPU)  API 전달 -> 사용자 OK -> 즉시 shutdown\nSkived Fins (스카이브 핀)\nㅇ 방열판\nSealant (씰링 개스킷)\nㅇ 냉각수 침투 방지\nCold Plate Top Cover\nㅇ manifold 연결, liquid 입/출구 순환\nFlexible PCB Leakage Sensor\nㅇ 누수 -> 회로 단락 / 저항 변화 -> BMC/CPU 경고 -> 경고/전원차단", "image": "assets/slides/slide_24_s2.jpg", "video": null, "steps": ["assets/slides/slide_24_s0.jpg", "assets/slides/slide_24_s1.jpg", "assets/slides/slide_24_s2.jpg"], "trans": "split"}, {"index": 25, "hidden": false, "title": "ASIC", "text": "ASIC\nQFX5250Leakage Detection\n“Drip Tray” leakage sensor\nDrip Tray", "notes": "5%의 마지막 엔지니어링과 더불어\n엔지니어링 Simplicity\nㅇ PCB Leakage Sensor 위치: 호스 방식 vs 모이는 곳\n근본적인 질문 = '실제로 누수가 어디서 발생하고? 냉각수가 어디로 흐르는가’라는\nㅇ 누수 감지 와이어를 호스 전체에 감는 과잉 설계(Over-engineering)\nㅇ manifold, QD, 나사, Joint\nㅇ 누수 -> 호스(표면 장력) -> 아래로 이동\nDrip Plates 배치 -> 중요 위치에만 센서 장착\nㅇ 배관 전체 감싸 설계 복잡도, 불필요한 배선 완전 제거\nㅇ 오탐 방지: 먼지, 단순 결로, 냉각수 PCB 2차 쇼트 방지\n>>> Click", "image": "assets/slides/slide_25_s3.jpg", "video": null, "steps": ["assets/slides/slide_25_s0.jpg", "assets/slides/slide_25_s1.jpg", "assets/slides/slide_25_s2.jpg", "assets/slides/slide_25_s3.jpg"], "trans": "fade"}, {"index": 26, "hidden": false, "title": "QFX5250Industry 1st 1.6T Liquid Cooled Switch", "text": "QFX5250Industry 1st 1.6T Liquid Cooled Switch\nUEC\nUltra Ethernet Transport\nJUNOS EVO\nOverview\nHPC/AI Data Center\n100% Liquid Cooling\nScale-Out", "notes": "어디에 QFX5250 스위치를 사용 가능한지?\nUse Case 는?\nㅇ 전제 조건: 수냉 시스템 + ORv3 표준\n1. Liquid Cooled 방식의 AI/HPC 환경을 위한 Scale-out 환경\n2. 차세대 이더넷 AI Cluster 핵심 기술 = UEC 의 UE Transport 지원", "image": "assets/slides/slide_26.jpg", "video": null, "steps": ["assets/slides/slide_26.jpg"], "trans": "reveal"}, {"index": 27, "hidden": false, "title": "좀 고려해볼 사항… Blast Radius (radix)", "text": "좀 고려해볼 사항… Blast Radius (radix)\nHigh Radix\nBB#2\nBB#1\nLeaf#1\nLeaf#2\nLow Radix\nSpine#8\nLeaf#3\nLeaf#4\nLeaf#5\nLeaf#6\nLeaf#7\nLeaf#8\nSpine#1\nSpine#3\nSpine#2", "notes": "ㅇ Inference 시대 - 멀티모달/Agentic-AI/동시접속\nㄴ Training -> 대 고객 서비스로 이동\nㄴ JCT 최소화 but also Failure-Resiliency / H/A / Fault-Tolerance\n다양한 관점에서 비교\n1. 유지보수 (업그레이드, 장애처리): Gray Failure\n2. 서비스 (대고객? 테스트?)\n3. 비용: Optic, Cable\n4. 기능: LB vs 샤시내 Latency\nToR 이 편하고 관리도 좋지만,\n- 완벽한 LB 가 되어야 함 -> 반드시 contention 이 발생 -> LB: DLB, Q-Pair 기반 LB, GLB, RLB\n1. Job Scheduling Tuning\n- 상이한 Latency <- ”Jitter” is matter!\n2. 비용: Fan Out\n- Copper(케이블): 극강 가성비, 유지보수 쉬움(optic 일체형)\n- vs Optic, Cable\n3. 서비스 타입\n- 다수의 모델 운영(Recommended Model)\n- vs 하나의 큰 모델 & 서비스 : LLM: rail aligned 되도록 모델을 분할\n4. Integration Test\n- 단위 테스트가 AI Rack 전체가 대상이 됨: Optic, Cable, 특정 서버만, 특정 스위치만 테스트 불가\n5. 장애/운영관리/가용성\n- ToR w/ High Radix: 단일 스위치의 장애가 특정 서버를 고립 또는 전체 네트워크 ½ 고립\n- High Blast Radius", "image": "assets/slides/slide_27_s4.jpg", "video": null, "steps": ["assets/slides/slide_27_s0.jpg", "assets/slides/slide_27_s1.jpg", "assets/slides/slide_27_s2.jpg", "assets/slides/slide_27_s3.jpg", "assets/slides/slide_27_s4.jpg"], "trans": "prstTrans"}, {"index": 28, "hidden": false, "title": "상상 그 이상의 속도", "text": "상상 그 이상의 속도\n상상 그 이상의 포트수\nBXF0\nDP1        DP0\n18x800GE\nBXF1\nDP1        DP0\nBXF2\nDP1        DP0\n18x800GE\n18x800GE\nFabric 0\nFabric 4\nFabric 3\nFabric 2\nFabric 1\nFabric 5\nFabric 6\nFabric 7\nFabric 8\nBF\nBF\nBF", "notes": "상상 그 이상의 속도\nㅇ 64 x 1.6 Tbps\n더하기\n상상 그 이상의 포트 수\nㅇ 64 x 12 슬롯(648)\n샤시형 Scale-Up AI 스위치의 설계 Know-How\nㅇ Scale-up 네트워킹은 Rack-scale 솔루션의 일부로 함께 설계(Co-engineered)\nㄴ 최신 AI Rack 에서 벌어지는 Scale-Up기술이 이 원리임\nㄴ 이와 동일한 온고지신: AMD Helios, NVL72\nㄴ 그리고 UAC, ESUN: 1K GPU scale-up 목표", "image": "assets/slides/slide_28_s1.jpg", "video": null, "steps": ["assets/slides/slide_28_s0.jpg", "assets/slides/slide_28_s1.jpg"], "trans": "fade"}, {"index": 29, "hidden": false, "title": "Scale-Out vs Scale-Up Fabric", "text": "Scale-Out vs Scale-Up Fabric\nScale-Out\nFabric\nN-S\nGPU\nIn-Band\nManagement Network\nOut of Band Management Network\nCompute Fabric\nStorage Fabric\nGPU\nGPU\nScale-Up\nFabric\nCPU\nPCIe\nHBM\nHBM\nGPU\nCPU\nGPU\nCPU\nGPU\nCPU\nGPU\nCPU\nGPU\nCPU", "notes": "여러 시스템의 Interconnection vs 하나의 “Node” 안\nㅇ 실제 3개의 Fabric: PCIe / Scale-Out / Scale-UP\nScale-Up vs Scale-Out 완전히 서로 다른 속성\nㅇ 구리 연결 vs 광 연결: 전송 거리\nㅇ DC scale vs Rack scale: 규모\nㅇ 여러 GPU 들을 하나의 Big Virtual GPU 로 형성 후\nㅇ 수십/수백만개 GPU 의 Interconnection: PCIe vs Purpose-Built\nScale-out 인프라 임무\nㅇ 수십만 개의 GPU 사이에 jitter가 없는, 즉 zero-jitter 연결성 제공\nㅇ 최상의 결과 도달: lowest JCT\nㅇ 분산 컴퓨팅\nScale-up 인프라\nㅇ 더 큰 가상 GPU(virtual GPU), 예를 들어 rack-scale GPU 형성\nㅇ 컴퓨팅의 확장\nㅇ E2E 1 usec", "image": "assets/slides/slide_29_s2.jpg", "video": null, "steps": ["assets/slides/slide_29_s0.jpg", "assets/slides/slide_29_s1.jpg", "assets/slides/slide_29_s2.jpg"], "trans": "split"}, {"index": 30, "hidden": false, "title": "“Memory Wall” 또 다른 “Interconnection”병목을 찾아라!", "text": "“Memory Wall” 또 다른 “Interconnection”병목을 찾아라!\nGPU\nLeaf\nLeaf\nLeaf\nLeaf\nGPU\nGPU\nGPU\nSpine\nSpine\nScale-Up\nSwitch\nScale-Up\nSwitch\nHBM\nHBM\nHBM\nHBM\nHBM\nHBM\nHBM\nHBM\n0x11_123 ~~~~~ 0x14_123\n0x81_123 ~~~~~ 0x84_123\nMemory Fabric\n0x11_1234 ~~~ 0x84_1234\nGPU\nMemory bandwidth is the new clock speed\n단순 연결을 넘어 \"단일 거대 GPU\"로\nScale-Up의 본질", "notes": "GPU 자체 연산 속도는 병목 아님! – 전력/발열/쿨링/Memory-Wall/통신-방법/Tail-Latency\nAI Cluster Challenge = 병목 찾기!\nㅇ Scale-Oue 은 시스템들간 통신 Interconnection 병목 해결\nㅇ Scale-Up 은 시스템 내에서의 Interconnection 병목 해결\nㅇ Inference 시대 - 멀티모달/Agentic-AI/동시접속 - HBM 진짜 집어 삼키는 괴물\nㄴ 대화 맥락 기억 = KV Cache - 10-100배 폭증\nㄴ So, 하나의 거대한 메모리로 묶어야 함\nㄴ GPU 연산 속도 > Memory B/W, 연산 장치 100% but 10~20% 속도로 데이터 공급\n>>> click\nScale-up의 본질은 \"GPUs를 어떻게 연결할 것인가\"로 귀결\n1. 다수 GPU -> 단일 BIG GPU\n2. 네트워크 통신 vs 메모리 참조\nScale-up의 본질은 \"GPUs를 어떻게 연결할 것인가\"로 귀결\n1. 다수 GPU -> 단일 GPU\n2. 메모리 영역을 서로 연결\n3. 네트워크 통신 -> 메모리 참조\n4. 수천/수만 GPU 코어가 메모리 load/store -> 네트워크 통신 명령 X -> 통신 못하게 물리적 경계를 없앰\n5. 전송 헤더\nㄴ GPU ID 끝 -> No lookup\nDeterministic Latency / Throughput\nㄴ NO Jitter, Loss\nㄴ Peak Speed NO 중요 -> Bursty! OK go! Synchronous 특성 -> Tail Latency 문제 -> 불협 화음 방지\nㄴ 통신 vs clock 과 같이 기계어로 이동\n예시\nㅇ gRPC, API", "image": "assets/slides/slide_30_s4.jpg", "video": null, "steps": ["assets/slides/slide_30_s0.jpg", "assets/slides/slide_30_s1.jpg", "assets/slides/slide_30_s2.jpg", "assets/slides/slide_30_s3.jpg", "assets/slides/slide_30_s4.jpg"], "trans": "morph"}, {"index": 31, "hidden": false, "title": "GPU", "text": "GPU\nLeaf\nLeaf\nLeaf\nLeaf\nGPU\nGPU\nGPU\nSpine\nSpine\n8대 스위치 vs “8 슬롯 샤시 스위치 ”\nSwitching Fabric\nSwitching Fabric\nLine\nCard\nPort#1\nPort#2\nLine\nCard\nPort#1\nPort#2\nScale-Up Switch\nScale-Up Switch\nGPUs\nGPUs\nScale-Out\n50~80% 네트워크에 노출되는 시간", "notes": "Scale-UP InterConnection\nㅇ 목적\nㄴ 2-Tier & 1-Hop 구조 매우 거대한 단일 GPU 생성: No Core(S/S)\nㄴ 더 많은 연산 능력 -> 더 크고,나은 모델 -> 최종 AI 승자\nㄴ A Model on 4-GPU -> Layer 간 통신 천문학적으로 높음 -> 여러 Layer 를 One Rack 에 배치 -> Must! (backward/forward pass)\nsharding 예\nㅇ 800Gbps: 1GB 전송 -> 100msec\nㅇ 8개 sharding: 125MB per GPU 전송 -> 12.5msec -> 수신 8x GPU: 수십배 빠른 Scale-Up All-Gather\nㄴ Exposed Networking 최소화\nExposed Networking 최소화\nㅇ 학습 1회 반복(Iteration)당 GPU가 네트워크를 기다리며 소요되는 시간\nㅇ scale-up 없이 scale-out 에 의존 전체 시간 50~80% 네트워크 기다리는 데 소비\nㅇ scale-out보다 수십 배 빠른 초고성능 scale-up network: exposed time을 최소화하는 데 결정적인 도움을 줌\n라우터 8대를 OSPF로 연결해 놓으면 관리자는 8대의 라우터를 개별적으로 관리하고 패킷을 라우팅해야 하지만(Scale-Out),\nㄴ 라인카드 8장을 하나의 샤시 백플레인(Switch Fabric)에 꽂아 라우팅 테이블(메모리)을 하나로 통합해 버리면 외부에서는 그저 포트가 아주 많은 '단 1대의 거대한 샤시 라우터'로 보이는 것(Scale-Up)과 정확히 같은 원리", "image": "assets/slides/slide_31_s3.jpg", "video": null, "steps": ["assets/slides/slide_31_s0.jpg", "assets/slides/slide_31_s1.jpg", "assets/slides/slide_31_s2.jpg", "assets/slides/slide_31_s3.jpg"], "trans": "fade"}, {"index": 32, "hidden": false, "title": "Deterministic Latency / Throughput", "text": "Deterministic Latency / Throughput\nSwitch\nIBEH\nIBTH\nData Link\nPhysical\nUDP\nIP\nGPU-1\nGPU-2\nIBEH\nIBTH\nData Link\nData Link\nUDP\nIP\n64 ~ 4KB 가변길이  페이로드\n64B Header\nScale-UP\nGPU-1\nGPU-2\nHBM\nHBM\n0x11_1234\n0x82_5678\n11\n81\n640B\n0x82\nGPU-3\nGPU-N\nGPU-3\nGPU-3\nG\nG\nG\nG\n대역폭 절감, Ethernet 장점 채택\n10bit\n512bit\nPacking Delay\n패킷화(Packetizing)를 버리고,\n\"메모리 직거래(Memory Semantics)\"로!", "notes": "AI Networking 에서 “Deterministic” Latency/Throughput 매우 중요\nㅇ why? Jitter is Matter\nㄴ 가장 느린 작업이 JCT 결정\nㅇ 최대의 성능을 모두 동일하게 발휘\nMemory Semantic = 메모리 전용 대화법\nㅇ 내게 아닌데, 내것 처럼 address 로 접근 vs Packetizing\n데이터 쓰고,읽고 -> 패킷을 모아 -> Encap(packetizing) -> Decap -> W/RR/W\nㅇ프로토콜 헤더가 무겁고 스위치 처리 지연\nㄴ 네퉉쟁이 – 모아 보냄 – 효율적 – but, 141개 모음 – GPU 수백nsec 서 있음\nㄴ 얼마나 많이 vs 얼마나 일정하고 빠르게(Deterministic)\n1. 고정길이\t\tvs 가변길이\nㅇ No Assemble / Fragmentation\no deteministic latency / performance\n2. NO Encap & Decap\tvs 10bit address 를 MMU로 읽음\no 64 바이트 헤더 vs 64 비트 초경량 헤더\n3. NO lookup\tvs Memory 주소\no FCS, CRC(4KB), Mac / IP / UDP lookup 지연\no 패킷이 들어오면, 무결성 검사 +  L2/L3 헤더를 파싱 +  MAC/RIB/FIB -> TCAM Lookup -> ECMP -> Queuing vs 1 clock(57bit lookup)\no 1K table vs M table\n4. INC\nㅇ 요청을 한 번 내보내고 응답 수신 -> 대역폭2배 절감\nㅇ reduce 연산 -> 전체 전달 / 수신\n5. Resiliency\no FEC, CRC, LLR\n6. Multi-Tenancy\nㅇ VLAN, VRF\n패킹 대기 지연(Packing Delay) 폭증:\nㅇ GPU의 Load/Store 메모리 트랜잭션: 64B~256B\nㅇ 64B 기준 140번 트랜잭션: 하염없는 패킹 버퍼\nㄴ나노초 단위 원격 HBM 읽기 -> 수 마이크로초 동안 지연\n직렬화 지연(Serialization Delay) 및 Head-of-Line (HoL) 블로킹:\nㅇ 케이블 통과 시간\nㄴ 9Kb Packing= 180ns vs 640B = 12.8ns\nㄴ GPU가 당장 다음 연산을 위해 급하게 64B Read Request -> 스위치 포트 앞에서 9KB짜리 점보 프레임 뒤에 줄을 서게 되면(HoL Blocking), 스위치 1홉에서만 수백 나노초 소비", "image": "assets/slides/slide_32_s6.jpg", "video": null, "steps": ["assets/slides/slide_32_s0.jpg", "assets/slides/slide_32_s1.jpg", "assets/slides/slide_32_s2.jpg", "assets/slides/slide_32_s3.jpg", "assets/slides/slide_32_s4.jpg", "assets/slides/slide_32_s5.jpg", "assets/slides/slide_32_s6.jpg"], "trans": "fade"}, {"index": 33, "hidden": false, "title": "“Scale Up”", "text": "“Scale Up”\nSONiC\nUALo”Ethernet\"\nLiquid-Cooled\nQFX5252Industry 1st Ethernet Scale-Up for HPE-AMD Helios", "notes": "Open Ethernet 을 GPU 시스템 안으로! == Memory Fabric\nㅇ AI Rack Scale 내 Scale-Up 단일 벤더에 의해 통제\nㅇ 개방형 표준(Open Ethernet) 기반의 고객 대안\n일반 스위치가 아닌\nㅇ Scale-Up \"스위치 Tray”\n1. AI 서버내 메모리 통신 표준에 Ethernet 아키텍처 채택\nㅇ UALoE\nㅇ 72 GPU, 31TBM HBM\nㅇ 14.4Tbps per GPU\n2. Liquid Cooled\n3. Junos 가 아닌 Open 환경 -> SONiC 탑재\nㅇ AI Cluster 오픈생태계에서 신속한 기능 개발 및 기술 혁신", "image": "assets/slides/slide_33.jpg", "video": null, "steps": ["assets/slides/slide_33.jpg"], "trans": "prstTrans"}, {"index": 34, "hidden": false, "title": "HPE Cray Super Computing", "text": "HPE Cray Super Computing\nPackaging Know-How\n200G Fly-over cables to GPUs via\nback-plane cartridge\nTwo ASIC with Liquid-cooling\nSwitch Tray\nQFX5252Switch Tray\n1,000번의 설계 변경", "notes": "또 다른 하드웨어 혁신 2탄!\nㄴ 쌍둥이 동생\n>>> click\n1,000 번의 설계 변경!\nㅇ Scale-up 네트워킹은 AI Rack Scale의 일부로 함께 설계(Co-engineered)\n모든 부품을 패키징 하면서 신호 무결성을 유지하는 것은 상당한 과제\n1. DLC\nㅇ 100% Liquid Cooling, 204.8Tbps, Non-Blocking\n2. 200G Flyover 케이블 (6.5km)\nㅇ 후면 케이블 카트리지와 연결\nㅇ 초고주파 신호 -> PCB 구리 트레이스(Trace) 배선 -> 삽입 손실(Insertion Loss), 전송 노이즈가 급격히 커짐\nㅇ Packaging Know-How\nㅇ Signal Integrity(신호 무결성)\n3. GPU 서로 직접 바라보고, UALink 시멘틱 사용\nㅇ SONiC, AINetOps\nCompute Tray/Switch Tray\nㄴ Scale-Up 이동 거리 최소화 후면에 포트 배치 및 Copper Tray\n속도\nㄴ Byte for 메모리, bps for 통신", "image": "assets/slides/slide_34_s1.jpg", "video": null, "steps": ["assets/slides/slide_34_s0.jpg", "assets/slides/slide_34_s1.jpg"], "trans": "morph"}, {"index": 35, "hidden": false, "title": "QFX5252Open Ethernet Scale-Up", "text": "QFX5252Open Ethernet Scale-Up\nUALoE\n72 x MI455\n14.4T per GPU\nScale-Up\nCompute Tray-18\nCompute Tray-1\nSwitch Tray-1\nSwitch Tray-6\n6 x 200G x 12\n1\n72\n2\n3\n4\n69\n70\n71", "notes": "HPE 일원의 힘!\n전력 무결성, 신호 무결성을 위해 1,000 번의 설계 변경!\nㄴ memory transaction vs 통신(protocol, host)\nㄴ memory semantic(one OS)\n6 x QFX5252 Switch Tray\n18 x Compute Tray & 72 GPUs\n초 저지연, 초 고성능 -> Open Ethernet 구현 -> 전 세계 첫 번째 플랫폼\nScale-Up UALoE Network\nㅇ 논블록킹, GPU Full-mesh, Single-Hop, Ulara Low Latency\n초저지연(Ultra-low Latency) 및 제로 소프트웨어 오버헤드:\nㅇ 통신 버퍼 복사나 핸드셰이크 과정 없이, 대기 시간이 통상적인 네트워크 패킷 전송보다 압도적으로 짧음\nOpen\nㅇ 폐쇄적인 전용 인터커넥트 대신, Open 표준 고속 이더넷(Ethernet SerDes, 스위칭 실리콘, 광/동선 케이블 생태계) 사용\nLatency (vs IB)\n- Static MAC –  No learning, No Flooding, No Aging\n- L2 & VLAN - Eliminates the need for dynamic routing protocols ( as of today)\nSONiC (for open)\n- not JUNOS\nAMD는 기본적으로 마더보드 상에서 GPU들을 직접 연결하던 로우레벨 패킷을 가져와 Ethernet 헤더로 캡슐화(Encapsulating)합니다.\n그리고 랙 내의 어떤 GPU에서 다른 어떤 GPU로든 단 한 번의 Switch Hop(Single Switch Hop)만으로 연결되어 랙 전반에 걸쳐 일관된 Latency를 보장합니다.\n심지어 단일 Compute Tray 내에 있는 4개의 GPU끼리도 스위치를 거쳐 통신하므로, 동일 트레이 내의 GPU 간 통신이든 시스템 내 72개 GPU 중 어느 것과 통신하든 완전히 동일한 Latency를 갖습니다.\nEthernet이 제공하는 가치 중 하나는 복원력(Resilience)입니다. 초저지연 독점 인터커넥트를 사용하는 NVL72를 배포하며 겪은 과제 중 하나가 바로 복원력 문제인데, Ethernet은 Link Layer부터 상위 계층 전반에 걸쳐 강력한 복원력 기능이 내장되어 있습니다.\n또한 네트워크 소프트웨어 관리를 통해 가상 네트워크를 생성할 수 있어, 랙 내부에 임의의 GPU 그룹으로 구성된 Virtual Pods(vPods)를 만들 수 있습니다. 이는 Multi-tenancy 환경에서 리소스 활용을 극대화하는 데 큰 도움이 됩니다.", "image": "assets/slides/slide_35_s1.jpg", "video": null, "steps": ["assets/slides/slide_35_s0.jpg", "assets/slides/slide_35_s1.jpg"], "trans": "morph"}, {"index": 36, "hidden": false, "title": "OPEN Ethernet", "text": "36\nOPEN Ethernet\nHPE\nScale-Out  Scale-UP", "notes": "Open Ethernet의 선봉장\n폐쇄형 독점 스택 vs 개방형 표준 스택의 갈림길\no 표준 이더넷을 주장 만 할때,\nHPE 는… 만들어 냈습니다.\n1. 1.6Tbps 그 상상 이상의 속도!\n3. 초 고성능을 위한 100% Liquid Cooled Switch\n4. 세상에 하나 뿐인 AI 랙스케일 Scale-UP 스위치 트레이\n5. 여기에 적용된 Ethernet 기반 Scale-Out/Scale-Up\nNVIDIA 진영 외 업계 최초의 기업", "image": "assets/slides/slide_36.jpg", "video": null, "steps": ["assets/slides/slide_36.jpg"], "trans": "morph"}, {"index": 37, "hidden": false, "title": "ESUN", "text": "ESUN\nUALoE\nUALink\nNVLink\nInfiniband\nRoCEv2\nUET\nXPU\nSUE-T\nESUN L2\nEth. DL\nEth. PHY\nXPU\nUALink TL\nMAC\nEth. DL\nEth. PHY\nXPU\nUALink TL\nUALink DL\nEth. PHY\nNVSwitch\nXPU\nNVLink stack\n(Ethernet)\n(Ethernet)\nIB Switch\nXPU\nIBEH\nIBTH\nXPU\nIBEH\nIBTH\nEth. DL\nEth. PHY\nXPU\nUET\nEth. PHY\n(Ethernet)\n(Ethernet)\nUDP\nIP\nThe. DL\nIP\nUDP\nMemory Transaction\nRDMA Transport\nEthernet\nIP\nEthernet SON(↔)에서  SUN(↑)으로 AI Transport 의 혁신\nEthernet Switch\nUAL Switch", "notes": "eSON\nㅇIB -> RoCEv2  UET 진화 중\nㄴ Infinibnad TH/EH, IP/UDP 기반 전송 (IB transport)\nㄴ MRC, MetaRoCE -> 수십만 GPU 통신 병목 해결\neSUN\nㅇ NVILINK 폐쇠 기술 제외\nㄴ Ethernet 최대한 활용: Phy only, PL/DL, Ualink Over Eth.\nUALink: latency를 위해 PL 위 모든 계층 최적화\nESUN: COTS Ethernet 최대한 활용 + 상위 레이어 프로토콜 정의\nUALoE: 이 둘을 결합 – Ethernet 스위치 위에 UALink 프로토콜 전송\nㅇ두 개방형 접근 방식을 연결\nUALink\nㅇ UALink Consortium에서 만든 개방형 interconnect\nㄴ IEEE 802.3 PHY  + 독자적인 Data Link, Transaction 및 Protocol 계층을 정의\nUALoE\nㅇ UALink 프로토콜 over Ethernet\nㄴ 표준 Ethernet 스위치 그대로 사용 가능\nESUN\nㅇ Ethernet PL/DL 유지\nㄴ IP/UDP -> 자체 header 대체\nㄴ TL 계층은 SUE-T 이용\nScale-Up 특징 (Scale-Out 에 비해 단순, within Rack)\n스케일 업 네트워크는 대역폭이 훨씬 높고, RTT가 낮고, 속도는 스케일 아웃 속도보다 훨씬 클 것으로 예상\n스케일 업 네트워크에 많은 NIC\n간단한 Go-Back-N, PFC 또는 최신 CBFC를 사용하여 XPU 간에 무손실 작동\nvs Scale-Out: NCCL, QP, In-cast, CBFC, 네트워킹 등\nNVIDIA의 독점 기술인 NVLink/NVSwitch(Scale-up) 생태계를 타파하고 '개방형 표준'을 만들려는 목적\n완전 새로운 전용 스택을 만드느냐(UALink) vs 기존 이더넷을 개량해서 쓰느냐(ESUN/SUE-T)\nUALink는 \"이더넷은 아무리 고쳐 써도 한계가 있으니 전용 스택을 쓰자\"는 입장이고,\nESUN/SUE-T는 \"이미 잘 깔려 있는 이더넷 생태계를 조금만 고쳐서 가성비를 잡자\"는 입장입니다\n기술별 핵심 정체성: Eth 기반 hrd 만 사용 후 Memory transaction 을 이뤄지게 하는 방법\nUALoE 14Byte eth hrd 만 사용, 복잡한 IP 라우팅 헤더 스택을 최소화하여 오버헤드를 줄인 방식\nUALink (Ultra Accelerator Link):\n오픈형 NVLink, AMD의 Infinity Fabric(XGMI) 기술 기반 GPU 간의 메모리를 직접 공유(Load/Store)하기 위해 설계된 완전히 새로운 물리/링크/전송 계층 스택\nESUN (Ethernet Scale-Up Networking):\n이더넷의 다이어트\n기존 이더넷 스위치와 PHY(물리계층)를 그대로 쓰되, 스케일업에 방해가 되는 거대한 IP/UDP 헤더(20~40B)를 제거하고 4B 수준의 초경량 헤더(EH)로 바꾸는 프레이밍 기술입니다.\nSUE-T (Scale-Up Ethernet Transport):\n**\"이더넷 위에서 도는 메모리 통신\"**입니다. ESUN이 만든 가벼운 통로 위에서 실제 GPU의 메모리 주소를 읽고 쓰는 로직을 담당하는 전송 프로토콜입니다.\nESUN/SUE-T: < 400ns E2E 목표\n3. 세 기술의 역학 관계 (공존 혹은 경쟁)\n사실 이 기술들은 서로 대립하기보다 **\"어떤 하드웨어를 선호하느냐\"**에 따른 선택지라고 볼 수 있습니다.\n결합 관계: ESUN과 SUE-T는 한 세트입니다. ESUN이 하부 프레임을 짜고, SUE-T가 그 위에서 데이터를 실어 나릅니다.\n경쟁 관계:\nUALink는 \"이더넷은 아무리 고쳐 써도 한계가 있으니 전용 스택을 쓰자\"는 입장이고,\nESUN/SUE-T는 \"이미 잘 깔려 있는 이더넷 생태계를 조금만 고쳐서 가성비를 잡자\"는 입장입니다.\nBroadcom의 전략: Broadcom은 UALink 컨소시엄의 의장이자 ESUN/SUE-T의 주도자이기도 합니다. 즉, **\"전용 스택(UALink) 시장\"**과 \"이더넷 개량(ESUN) 시장\" 둘 다 장악하여 NVIDIA를 압박하려는 전략입니다.\n요약: 그래서 관계가 어떻게 되나?\nUALink는 NVIDIA의 NVLink 하드웨어 자체를 대체하는 강력한 경쟁자입니다.\nESUN/SUE-T는 NVIDIA가 NVLink를 위해 별도의 패브릭을 구성하는 것과 달리, 이더넷 하나로 Scale-Up까지 다 해결하려는 범용적 접근입니다.\n결과적으로 사용자는 \"최강의 성능을 위해 전용 패브릭(UALink)을 깔 것인가\" 아니면 **\"관리와 비용 효율을 위해 개량된 이더넷(ESUN/SUE-T)을 쓸 것인가\"**를 선택하게 될 것입니다.\n72 AMD Instinct MI455X GPUs per rack, delivering 260 TB of scale-up bandwidth, 2.9 EF FP4 performance, 31 TB of HBM4, and 1.4 PB/s memory bandwidth\nIndustry-first scale-up Ethernet architecture that complements HPE Juniper’s scale-out and scale-across solutions, creating a unified AI networking portfolio\nOpen, standards-based design built on OCP Open Rack Wide specs and open Ethernet to maximize interoperability and avoid vendor lock-in\nDelivered as a turnkey solution by HPE with expertise in liquid cooling and exascale deployment, accelerating customer time to production\nXPU에는 많은 병렬성이 있으며 스케일업 전송 프로토콜은 여러 평면에서 동시에 XPU 간 연결을 지원해야 합니다. 전력 및 면적 효율성을 달성하기 위해 그리고 XPU 간 배포 토폴로지가 제한되어 있기 때문에 비교적 간단한 전송이 사용됩니다. 전송 프로토콜은 단일 스위치 홉을 통해 소스에서 대상 XPU로 상위 계층 데이터의 안정적인 전달을 제공해야 합니다. 스케일업 토폴로지는 스케일 아웃 네트워크와 마찬가지로 다중 평면 및 다중 레일일 수 있습니다. 이러한 네트워크를 위한 효율적인 전송 프로토콜을 구축하는 핵심 부분은 사용 가능한 평면에서 데이터를 효과적으로 로드 밸런싱하고 네트워크에서 HOL 차단을 일으키지 않고 다대일 트래픽(인캐스트) 트래픽 패턴을 처리하는 것입니다.\n스케일 아웃 토폴로지에서는 전송 계층에 멀티패스 동작이 명시적으로 포함되도록 하여 이를 달성합니다. 이는 현재 RoCEv2의 경우 NCCL과 같은 집단 라이브러리에서 QP 스케일링을 사용하여 수행되고 Ultra Ethernet Transport와 같은 패킷 스프레이 전송에 의해 기본적으로 수행됩니다. 잉캐스트 트래픽 패턴을 처리하기 위해 RoCEv2는 PFC를 사용하지만 차세대 전송에서는 HOL(Head-of-Line) 차단으로 인한 성능 이상을 방지하기 위해 더 이상 사용되지 않습니다. 대신 네트워크가 사일런트 패킷 드롭을 방지하기 위해 삭제된 패킷의 헤더를 우선 순위를 지정하여 대상으로 전달하는 패킷 트리밍이 사용됩니다.\n스케일 업 네트워크에 동일한 솔루션을 채택하는 것은 실용적이지 않습니다. 스케일 업 네트워크는 대역폭이 훨씬 높고, RTT가 낮고, 규모가 더 작고, 곧 출시될 예정인 다른 요구 사항이 있어 다른 절충안이 필요합니다. 패킷 스프레이를 활용하는 스케일 아웃 네트워크는 송신자와 수신자 모두에서 PSN별 및 경로별 추적이 필요하므로 복잡합니다. 이러한 복잡성은 스케일 아웃 네트워크가 충돌을 방지하는 데 유용하지만 스케일 업 네트워크에는 필요하지 않습니다. 단일 계층 토폴로지에서는 평면 내 충돌이 발생할 수 없습니다. 트리밍 및 선택적 재전송을 사용하는 스케일 아웃 방식은 더 큰 네트워크에 매우 유용하지만 패킷 추적 비트맵 및 선택적 승인이 필요하므로 면적과 비용이 증가하여 복잡합니다. 스케일 업 전송 속도는 스케일 아웃 속도보다 훨씬 클 것으로 예상됩니다. 스케일 아웃 NIC에서 지원하는 현재 대역폭은 800Gbps이므로 스케일 업 네트워크에 많은 NIC가 필요합니다. 이는 면적 및 전력 관점에서 어렵습니다. 마지막으로 스케일 업 전송이 제공해야 하는 엔드포인트는 모두 미리 알려져 있습니다(활성 XPU 모두). 연결은 부팅 시 정적으로 설정하고 평면과 대상 XPU가 모두 활성 상태인 한 유지할 수 있습니다. 이를 통해 전송 프로토콜에서 연결 설정 및 확장 결정을 더욱 간소화할 수 있습니다. 훨씬 더 간단한 솔루션은 평면당 단일 경로 전송을 사용하는 것입니다. 무손실 작동에 의존하면 훨씬 더 간단한 전송이 가능하며, 여기서 간단한 Go-Back-N을 사용하여 드물게 발생하는 손실로부터 복구하므로 전송 상태가 훨씬 작아지고 송수신 처리가 더 간단해집니다. 손상으로 인한 패킷 손실을 더욱 줄이기 위해 LLR(수신기에서 FCS 체크섬이 실패할 때 패킷을 재전송하는 스위치 기능)을 사용할 수 있는 경우 활성화됩니다. Go-Back-N 전송을 효율적으로 지원하기 위해 네트워크는 PFC 또는 최신 CBFC를 사용하여 XPU 간에 무손실 작동을 활성화하도록 구성됩니다. 흐름 제어 및 결과적인 HOL(Head-of-Line) 차단을 방지하기 위해 최첨단 혼잡 제어를 엔드포인트에서 사용해야 합니다. XPU당 여러 네트워크 인터페이스를 사용한다는 것은 트래픽이 외부 모듈(예: XPU)에서 해당 인터페이스를 통해 로드 밸런싱되어야 함을 의미합니다. 단일 SUE 인스턴스가 여러 포트를 제공하는 경우 해당 네트워크 인스턴스는 정렬되지 않은 모드에서 포트/평면에서만 로드 밸런싱할 수 있습니다. 즉, 로드 밸런싱 계층은 모든 스케일 업 인터페이스의 모든 평면에서 트래픽을 분산해야 합니다. 이는 SUE 위에서 수행됩니다.\neSON\nㅇIB -> RoCEv2 → UET 진화 중\nㄴ Infinibnad TH/EH, IP/UDP 기반 전송 (IB transport)\nㄴ MRC, MetaRoCE -> 수십만 GPU 통신 병목 해결\neSUN\nㅇ NVILINK 폐쇠 기술 제외\nㄴ Ethernet 최대한 활용: Phy only, PL/DL, Ualink Over Eth.\nUALink: latency를 위해 PL 위 모든 계층 최적화\nESUN: COTS Ethernet 최대한 활용 + 상위 레이어 프로토콜 정의\nUALoE: 이 둘을 결합 – Ethernet 스위치 위에 UALink 프로토콜 전송\nㅇ두 개방형 접근 방식을 연결\nUALink\nㅇ UALink Consortium에서 만든 개방형 interconnect\nㄴ IEEE 802.3 PHY  + 독자적인 Data Link, Transaction 및 Protocol 계층을 정의\nUALoE\nㅇ UALink 프로토콜 over Ethernet\nㄴ 표준 Ethernet 스위치 그대로 사용 가능\nESUN\nㅇ Ethernet PL/DL 유지\nㄴ IP/UDP -> 자체 header 대체\nㄴ TL 계층은 SUE-T 이용\nScale-Up 특징 (Scale-Out 에 비해 단순, within Rack)\n스케일 업 네트워크는 대역폭이 훨씬 높고, RTT가 낮고, 속도는 스케일 아웃 속도보다 훨씬 클 것으로 예상\n스케일 업 네트워크에 많은 NIC\n간단한 Go-Back-N, PFC 또는 최신 CBFC를 사용하여 XPU 간에 무손실 작동\nvs Scale-Out: NCCL, QP, In-cast, CBFC, 네트워킹 등\nNVIDIA의 독점 기술인 NVLink/NVSwitch(Scale-up) 생태계를 타파하고 '개방형 표준'을 만들려는 목적\n완전 새로운 전용 스택을 만드느냐(UALink) vs 기존 이더넷을 개량해서 쓰느냐(ESUN/SUE-T)\nUALink는 \"이더넷은 아무리 고쳐 써도 한계가 있으니 전용 스택을 쓰자\"는 입장이고,\nESUN/SUE-T는 \"이미 잘 깔려 있는 이더넷 생태계를 조금만 고쳐서 가성비를 잡자\"는 입장입니다\n기술별 핵심 정체성: Eth 기반 hrd 만 사용 후 Memory transaction 을 이뤄지게 하는 방법\nUALoE 14Byte eth hrd 만 사용, 복잡한 IP 라우팅 헤더 스택을 최소화하여 오버헤드를 줄인 방식\nUALink (Ultra Accelerator Link):\n오픈형 NVLink, AMD의 Infinity Fabric(XGMI) 기술 기반 GPU 간의 메모리를 직접 공유(Load/Store)하기 위해 설계된 완전히 새로운 물리/링크/전송 계층 스택\nESUN (Ethernet Scale-Up Networking):\n이더넷의 다이어트\n기존 이더넷 스위치와 PHY(물리계층)를 그대로 쓰되, 스케일업에 방해가 되는 거대한 IP/UDP 헤더(20~40B)를 제거하고 4B 수준의 초경량 헤더(EH)로 바꾸는 프레이밍 기술입니다.\nSUE-T (Scale-Up Ethernet Transport):\n**\"이더넷 위에서 도는 메모리 통신\"**입니다. ESUN이 만든 가벼운 통로 위에서 실제 GPU의 메모리 주소를 읽고 쓰는 로직을 담당하는 전송 프로토콜입니다.\nESUN/SUE-T: < 400ns E2E 목표\n3. 세 기술의 역학 관계 (공존 혹은 경쟁)\n사실 이 기술들은 서로 대립하기보다 **\"어떤 하드웨어를 선호하느냐\"**에 따른 선택지라고 볼 수 있습니다.\n결합 관계: ESUN과 SUE-T는 한 세트입니다. ESUN이 하부 프레임을 짜고, SUE-T가 그 위에서 데이터를 실어 나릅니다.\n경쟁 관계:\nUALink는 \"이더넷은 아무리 고쳐 써도 한계가 있으니 전용 스택을 쓰자\"는 입장이고,\nESUN/SUE-T는 \"이미 잘 깔려 있는 이더넷 생태계를 조금만 고쳐서 가성비를 잡자\"는 입장입니다.\nBroadcom의 전략: Broadcom은 UALink 컨소시엄의 의장이자 ESUN/SUE-T의 주도자이기도 합니다. 즉, **\"전용 스택(UALink) 시장\"**과 \"이더넷 개량(ESUN) 시장\" 둘 다 장악하여 NVIDIA를 압박하려는 전략입니다.\n요약: 그래서 관계가 어떻게 되나?\nUALink는 NVIDIA의 NVLink 하드웨어 자체를 대체하는 강력한 경쟁자입니다.\nESUN/SUE-T는 NVIDIA가 NVLink를 위해 별도의 패브릭을 구성하는 것과 달리, 이더넷 하나로 Scale-Up까지 다 해결하려는 범용적 접근입니다.\n결과적으로 사용자는 \"최강의 성능을 위해 전용 패브릭(UALink)을 깔 것인가\" 아니면 **\"관리와 비용 효율을 위해 개량된 이더넷(ESUN/SUE-T)을 쓸 것인가\"**를 선택하게 될 것입니다.\n72 AMD Instinct MI455X GPUs per rack, delivering 260 TB of scale-up bandwidth, 2.9 EF FP4 performance, 31 TB of HBM4, and 1.4 PB/s memory bandwidth\nIndustry-first scale-up Ethernet architecture that complements HPE Juniper’s scale-out and scale-across solutions, creating a unified AI networking portfolio\nOpen, standards-based design built on OCP Open Rack Wide specs and open Ethernet to maximize interoperability and avoid vendor lock-in\nDelivered as a turnkey solution by HPE with expertise in liquid cooling and exascale deployment, accelerating customer time to production\nXPU에는 많은 병렬성이 있으며 스케일업 전송 프로토콜은 여러 평면에서 동시에 XPU 간 연결을 지원해야 합니다. 전력 및 면적 효율성을 달성하기 위해 그리고 XPU 간 배포 토폴로지가 제한되어 있기 때문에 비교적 간단한 전송이 사용됩니다. 전송 프로토콜은 단일 스위치 홉을 통해 소스에서 대상 XPU로 상위 계층 데이터의 안정적인 전달을 제공해야 합니다. 스케일업 토폴로지는 스케일 아웃 네트워크와 마찬가지로 다중 평면 및 다중 레일일 수 있습니다. 이러한 네트워크를 위한 효율적인 전송 프로토콜을 구축하는 핵심 부분은 사용 가능한 평면에서 데이터를 효과적으로 로드 밸런싱하고 네트워크에서 HOL 차단을 일으키지 않고 다대일 트래픽(인캐스트) 트래픽 패턴을 처리하는 것입니다.\n스케일 아웃 토폴로지에서는 전송 계층에 멀티패스 동작이 명시적으로 포함되도록 하여 이를 달성합니다. 이는 현재 RoCEv2의 경우 NCCL과 같은 집단 라이브러리에서 QP 스케일링을 사용하여 수행되고 Ultra Ethernet Transport와 같은 패킷 스프레이 전송에 의해 기본적으로 수행됩니다. 잉캐스트 트래픽 패턴을 처리하기 위해 RoCEv2는 PFC를 사용하지만 차세대 전송에서는 HOL(Head-of-Line) 차단으로 인한 성능 이상을 방지하기 위해 더 이상 사용되지 않습니다. 대신 네트워크가 사일런트 패킷 드롭을 방지하기 위해 삭제된 패킷의 헤더를 우선 순위를 지정하여 대상으로 전달하는 패킷 트리밍이 사용됩니다.\n스케일 업 네트워크에 동일한 솔루션을 채택하는 것은 실용적이지 않습니다. 스케일 업 네트워크는 대역폭이 훨씬 높고, RTT가 낮고, 규모가 더 작고, 곧 출시될 예정인 다른 요구 사항이 있어 다른 절충안이 필요합니다. 패킷 스프레이를 활용하는 스케일 아웃 네트워크는 송신자와 수신자 모두에서 PSN별 및 경로별 추적이 필요하므로 복잡합니다. 이러한 복잡성은 스케일 아웃 네트워크가 충돌을 방지하는 데 유용하지만 스케일 업 네트워크에는 필요하지 않습니다. 단일 계층 토폴로지에서는 평면 내 충돌이 발생할 수 없습니다. 트리밍 및 선택적 재전송을 사용하는 스케일 아웃 방식은 더 큰 네트워크에 매우 유용하지만 패킷 추적 비트맵 및 선택적 승인이 필요하므로 면적과 비용이 증가하여 복잡합니다. 스케일 업 전송 속도는 스케일 아웃 속도보다 훨씬 클 것으로 예상됩니다. 스케일 아웃 NIC에서 지원하는 현재 대역폭은 800Gbps이므로 스케일 업 네트워크에 많은 NIC가 필요합니다. 이는 면적 및 전력 관점에서 어렵습니다. 마지막으로 스케일 업 전송이 제공해야 하는 엔드포인트는 모두 미리 알려져 있습니다(활성 XPU 모두). 연결은 부팅 시 정적으로 설정하고 평면과 대상 XPU가 모두 활성 상태인 한 유지할 수 있습니다. 이를 통해 전송 프로토콜에서 연결 설정 및 확장 결정을 더욱 간소화할 수 있습니다. 훨씬 더 간단한 솔루션은 평면당 단일 경로 전송을 사용하는 것입니다. 무손실 작동에 의존하면 훨씬 더 간단한 전송이 가능하며, 여기서 간단한 Go-Back-N을 사용하여 드물게 발생하는 손실로부터 복구하므로 전송 상태가 훨씬 작아지고 송수신 처리가 더 간단해집니다. 손상으로 인한 패킷 손실을 더욱 줄이기 위해 LLR(수신기에서 FCS 체크섬이 실패할 때 패킷을 재전송하는 스위치 기능)을 사용할 수 있는 경우 활성화됩니다. Go-Back-N 전송을 효율적으로 지원하기 위해 네트워크는 PFC 또는 최신 CBFC를 사용하여 XPU 간에 무손실 작동을 활성화하도록 구성됩니다. 흐름 제어 및 결과적인 HOL(Head-of-Line) 차단을 방지하기 위해 최첨단 혼잡 제어를 엔드포인트에서 사용해야 합니다. XPU당 여러 네트워크 인터페이스를 사용한다는 것은 트래픽이 외부 모듈(예: XPU)에서 해당 인터페이스를 통해 로드 밸런싱되어야 함을 의미합니다. 단일 SUE 인스턴스가 여러 포트를 제공하는 경우 해당 네트워크 인스턴스는 정렬되지 않은 모드에서 포트/평면에서만 로드 밸런싱할 수 있습니다. 즉, 로드 밸런싱 계층은 모든 스케일 업 인터페이스의 모든 평면에서 트래픽을 분산해야 합니다. 이는 SUE 위에서 수행됩니다.", "image": "assets/slides/slide_37_s3.jpg", "video": null, "steps": ["assets/slides/slide_37_s0.jpg", "assets/slides/slide_37_s1.jpg", "assets/slides/slide_37_s2.jpg", "assets/slides/slide_37_s3.jpg"], "trans": "fade"}, {"index": 38, "hidden": false, "title": "Open Ethernet AI Interconnection의 청사진", "text": "Open Ethernet AI Interconnection의 청사진", "notes": "단순 하드웨어 랙 납품부터\nㅇ 수냉 시스템 공급\nㅇ AI Rack Scale\nㅇ Open Ethernet Scale-Out/Scale-UP\nㅇ 완전한 Turnkey AI 풀스택 서비스\n가장 까다로운 AI 워크로드를 구동하기 위해 확장 가능한 인프라를 구축하려면 가장 강력한 연산 요소에서 출발해야 합니다.\n클라우드 및 AI 클라우드 Use Case를 구체적으로 살펴보면 여기에 나열된 과제들은 매우 보편적입니다.\n당사는 이 AMD 플랫폼을 통해 AI 시장의 Scale-up 영역에서 NVIDIA가 가져왔던 독점적 지위에 본격적으로 도전하고자 합니다.\nHelios는 AMD의 차세대 MI455 GPU와 차세대 CPU 제품군인 Venice의 결합을 기반으로 구축됩니다.\nAMD는 Open Compute 커뮤니티, 특히 Meta와 매우 긴밀히 협력하여 Helios Rack-scale 아키텍처를 정의했습니다. OCP 내에서 새롭게 정의된 랙 Form Factor인 ORW(Open Rack Wide)가 Helios 시스템을 수용하는 기반 인프라입니다.\n네트워킹 혁신 측면에서 보면 Scale-out Fabric에는 Ultra Ethernet이 도입되고 있으며,\nHPE는 Slingshot 팀의 참여를 통해 해당 컨소시엄의 핵심 기반 역할을 해왔습니다.\n시스템 내부의 디바이스 간 고효율 통신을 위해서는 UALink(Ultra Accelerator Link) 프로토콜로 전환하고 있습니다.\n물론 시스템 가동 시간(Uptime)을 유지하기 위한 최상의 전력 및 냉각 기술이 필수적이며,\nScale-up 영역에서는 이미 수많은 데이터 센터 고객이 사용 중인 검증된 Juniper QFX 패밀리 기술을 활용합니다.\n또한 HPE의 End-to-End 서비스를 통해 단순 하드웨어 랙 납품부터 완전한 Turnkey 구축까지 고객이 원하는 모든 수준의 서비스를 제공할 수 있습니다.", "image": "assets/slides/slide_38.jpg", "video": null, "steps": ["assets/slides/slide_38.jpg"], "trans": "fade"}, {"index": 39, "hidden": false, "title": "Hardware is HOT again!", "text": "Hardware is HOT again!", "notes": "하드웨어가 뜨거워 지고 있습니다.!\n하드웨어가 다시 뜨고 있습니다.!\n여기 있는 QR 코드를 통해 H/W is now HOT again! 을 알아 보세요!\nㅇ \"Open Ethernet” Scale-UP / Scale-Out 아키텍쳐를 제공하는 유일한 Vendor\nㅇ 1.6Tbps for Scale-Out per port\nㅇ 14.4Tbps for Scale-Up per GPU\n감사합니다.", "image": "assets/slides/slide_39.jpg", "video": null, "steps": ["assets/slides/slide_39.jpg"], "trans": "fade"}, {"index": 40, "hidden": false, "title": "Thank you", "text": "Thank you\nConfidential | Authorized HPE Partner Use Only\n40", "notes": "", "image": "assets/slides/slide_40.jpg", "video": null, "steps": ["assets/slides/slide_40.jpg"], "trans": "fade"}];
+    const SLIDES = [{"index": 1, "hidden": false, "title": "Slide 1", "text": "", "notes": "", "image": "assets/slides/slide_01.jpg", "video": null, "steps": ["assets/slides/slide_01.jpg"], "trans": "fade", "step_fx": []}, {"index": 2, "hidden": false, "title": "AI 네트워킹의 미래!  “상상 그 이상의 속도 1.6Tbps, 그 엄청난 속도와 열 전쟁“", "text": "AI 네트워킹의 미래!  “상상 그 이상의 속도 1.6Tbps, 그 엄청난 속도와 열 전쟁“\nJoe Kim(김승환) | HPE\nConfidential | Authorized HPE Partner Use Only\n2\n#수냉스위치 #Liquid Cooled Switch #QFX5250 #1.6Tbps #ORv3 #Blind Mate", "notes": "대주제 : \"AI 네트워킹의 미래!  그리고, 워크로드에서 쿨링까지\"\n소주제 :\n1. 상상 그 이상의 속도! 1.6T 이더넷 그 엄청난 속도에 따른 열 전쟁!\n2. 수냉 하드웨어 스위치의 혁신: ORv3, Direct Liquid Cooling, Blind Mate\n#수냉스위치 #Liquid Cooled Switch #QFX5250 #1.6Tbps #ORv3 #Blind Mate", "image": "assets/slides/slide_02.jpg", "video": null, "steps": ["assets/slides/slide_02.jpg"], "trans": "fade", "step_fx": []}, {"index": 3, "hidden": false, "title": "HPE", "text": "HPE\nJuniper Networking\n우리는\n세상을\n연결 합니다.", "notes": "우리는 세상을 연결합니다.\n“The Map of Internet” 인류 최고의 엔지니어링 산물\nㅇ 과학자 + 예술가: “인터넷의 형이상학적 연결성을 시각적으로 표현”\nㅇ 우리 모두를 연결하는 힘\nㅇ OPTE project: BGP + Ranking algorithm (University of Oregon Route Views Project)\nㅇ Red: Asia, White: USA\n우리, 여기 계신 모든 분들은 이 하나하나의 연결성을 만들고, 저 또한, 세상을 연결한다는 자부심 가지고 있습니다.\nㅇ 우리는 이렇게 멋진 일을 하고 있습니다.\n저는 세상을 연결하는 일원 중 하나인 HPE 김승환 입니다.\n여기 방문해주신 모든 분들과의 만남으로, 매우 행복한 시간입니다\n세상을 연결하는 사람들의 얘기를 시작해 보겠습니다.\n>>> 말을 다 한 후 인사 하기!", "image": "assets/slides/slide_03.jpg", "video": null, "steps": ["assets/slides/slide_03.jpg"], "trans": "fade", "step_fx": []}, {"index": 4, "hidden": false, "title": "Networking for", "text": "Networking for\nA!", "notes": "또 다른 인류가 만든 그 신비한 연결성 = AI Cluster 를 위한 Interconnection\nㅇ AI Networking 또는 AI Cluster\nㅇ Networking for AI\n그 신비로운 연결성이 요구하는 1.6T, 상상 그 이상의 압도적인 속도\n그리고, 초고성능이 필수로 수반하는 열 전쟁! 업계 최초 100% 수냉 스위치! 그 하드웨어 혁신까지.\n\"AI 네트워킹의 미래!  그리고, 워크로드에서 쿨링까지”: Cooling  수냉 스위치 MEP\nHPE의 “네트워킹”과 연관된 2가지 관점 AI POV(point of view)\n- AI for Networking: 네트워크 문제 진단과 해결\n- Networking for AI: 그 AI 를 위한 인프라", "image": "assets/slides/slide_04.jpg", "video": null, "steps": ["assets/slides/slide_04.jpg"], "trans": "prstTrans", "step_fx": []}, {"index": 5, "hidden": false, "title": "AI 가 만들어내는 트래픽이 뭐가 그렇게", "text": "AI 가 만들어내는 트래픽이 뭐가 그렇게\n유별 나길래 새로운 네트워킹이 필요한지?", "notes": "AI 가 만들어내는 트래픽이 뭐가 그렇게 유별 나길래 새로운 네트워킹이 필요한지?\nㅇ 그 핵심은 트래픽 패턴과 규모 = “Bursty!”\nㅇ 가장 느린 작업이 전체 JCT를 결정\nAI 네트워킹이 특별해야 하는 이유\nㅇ 인터넷과 근복적으로 다른 것은 알겠는데, 정확히 무엇이 다른지?\nGPU Cluster = One BIG Computer --- “Jitter is Matter”\nㅇ 수천/수만개의 GPU들이 잘 조율된 오케스트라로의 협주곡 연주\nㄴ 연주가 끝났는데 “큰북 (Bass Drum) & 심벌즈 (Cymbals)” 를 안치고 또는 불협 화음\nㅇ Synchronous 특성 -> OK GO! Problem\nㅇ 불협 화음 = Loss/Latency -> Jitter: 1개의 GPU 노드 연산 지연 -> 모든 GPU 대기 필요\n1. Stepping\n2. P95, P99 -> 소용 없음\n3. Tail Latency is all about.\n4. 장애 -> 이전 단계 복귀 -> 완료 -> 다음 단계", "image": "assets/slides/slide_05.jpg", "video": null, "steps": ["assets/slides/slide_05.jpg"], "trans": "prstTrans", "step_fx": []}, {"index": 6, "hidden": false, "title": "GPU 사용량", "text": "GPU 사용량\n파워 사용량\n총 클러스터 사용량\n각 노드별 사용량", "notes": "고객사 이더넷 AI Cluster 를 통한 실제 정보\n워크 로드 생성 중\nㅇ 파워, CPU 사용량\nㅇ 한 개의 스위치, 전체 Cluster 스위치의 트래픽 규모/패턴\n1. AI 워크로드의 신비한 특성인 “Bursty!” 를 쉽게 알 수 있습니다.\nㅇ 1) 대용량 트래픽이 2) 매우 짧은 간격으로 3) 지속적으로 4) Line Rate 속도\nㄴ Elephant Flow\nㄴ OK! GO! problem\n2. 병목(Congestion), Bottleneck -> HOL -> 대기\nㅇ 수만개의 GPU 가 동시에 트래픽 전송\nㅇ 대용량 트래픽(코끼리)  차선 점유  Congestion  HoL  Loss, Jitter\nㅇ Collective Communication, Parallel Processing\n3. Lossless & Tail Latency\nㅇ IB, DCQCN, LB 기능으로 해결  RoCEv2 인프라\n해결 책으로, DCQCN / DLB 그리고, MRC / MetaRoCE 의 적용", "image": "assets/slides/slide_06_s1.jpg", "video": null, "steps": ["assets/slides/slide_06_s0.jpg", "assets/slides/slide_06_s1.jpg"], "trans": "fade", "step_fx": [{"kind": "morph-full", "dir": "from-bottom", "cx": 50.0, "cy": 50.6}]}, {"index": 7, "hidden": false, "title": "A Very Fast Migration.. 테라비트 시대로 향하는 AI 네트워킹", "text": "A Very Fast Migration.. 테라비트 시대로 향하는 AI 네트워킹\nsource: Dell’Oro “AI Back-End Network Spending Set to Surpass $100B through 2029 with Ethernet Gaining Momentum”\nEthernet vs Infiniband 크로스 포인트", "notes": "기존에는 주로 IB 사용\nㅇ 그리고, 이 신비로운 AI 네트워킹 세상이 -> 테라비트 시대로 향하면서\n최근 괄목할 만한 이더넷 AI 클러스터 성장\nㅇ 기존 주를 이루던 Infiniband vs Ethernet 골든 크로스\nㅇ B300 GPU mainstream -> Ethernet 활성화(Open Ethernet + Spectrum)\n>>> 다음 페이지 (그 자세한 속을 들여다 보자!)\nA Very Fast Migration...\nfrom InfiniBand to Ethernet in AI Back-End Networks\n1. Vendor Diversity\n2. RoCEv2 인프라를 위한 DCQCN/LB 기술 성숙도 (LossLess)\n3. 차세대 이더넷 기술 = UEC 출시\n4. NVIDIA 의 이더넷 생태계 확장: Spectrum-X\n표준의 힘 --> Open Ethernet  벤더 다양성  무한 경쟁  기술 혁신", "image": "assets/slides/slide_07.jpg", "video": null, "steps": ["assets/slides/slide_07.jpg"], "trans": "fade", "step_fx": []}, {"index": 8, "hidden": false, "title": "N5", "text": "N5\nN6\nN7\nN8\nN1\nN2\nN3\nN4\nN5\nN6\nN7\nN8\nN1\nN2\nN3\nN4\nScale-Up\nUALoE, NVLINK\nAI Clusters are Network-Bounded.\nGPU가 아무리 빨라도, 통신이 느리면 소용없다.\n14.4Tbps\nScale-Out\n400G\n800G\nAI 작업 시간의 33%가\n네트워크 응답을 기다리는 데 소", "notes": "이런 AI Workload 의 Bursty! 한 속성이 무엇으로 인해 기인하는지?\nㅇ 그 속을 Deep Dive 해보자\n최신 Meta 보고서에 따르면,\nㅇ AI 작업 시간의 33%가 네트워크 응답을 기다리는 데 소요될 정도로 지연 시간은 AI 성능에 치명적인 영향\nㄴ Exposed Networking Time: 워크로드가 네트워크 상에 있어서, GPU 가 연산을 기다림\n>>> click\n우리는 이를 AI clusters are Network-Bounded.\nㅇ 즉, AI 클러스터 성능이 네트워크에 메여 있다.\n왜? 네트워크에 메여 있는지... 그 안을 파보자\n보통 8-way GPU 사용 & 8개의 NIC 을 가짐\nㅇ 그런데, B300 HBM3e 64Tbps 초 고대역폭 -> 초 고속 연산 지원\nㅇ GPU 노드 내부에는 전용의 스위치가 있음\nㄴ Scale-Up NW = 14.4 Tbps vs NIC = 400/800G\nSoftware 적인 성능 향상(DCQCN, LB)으론 부족\nㄴ HW 혁신이 없이는 AI Cluster 의 성능을 높일 수 없다는 결론\n>>> click\nGPU 가 아무리 빨라도 통신이 느리면 소용 없다.\nㅇ 빛의 속도는 불면, 그 양 즉, bandwidth 가 높아 지고 있음", "image": "assets/slides/slide_08_s2.jpg", "video": null, "steps": ["assets/slides/slide_08_s0.jpg", "assets/slides/slide_08_s1.jpg", "assets/slides/slide_08_s2.jpg"], "trans": "fade", "step_fx": [{"kind": "layer-pop", "src": "assets/overlays/ov_08_s1.png", "x": 4.188, "y": 8.556, "w": 91.438, "h": 73.889, "dir": "from-bottom", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_08_s2.png", "x": 1.312, "y": 7.778, "w": 97.438, "h": 46.111, "dir": "from-top", "isExit": false}]}, {"index": 9, "hidden": false, "title": "H/W is ”HOT” again!", "text": "H/W is ”HOT” again!", "notes": "그래서, 하드웨어의 혁신이 필요!\nHW is now HOT again!\nㅇ 하드웨어가 뜨거워 지고 있습니다.\nㅇ 하드웨어가 다시 뜨고 있습니다.\n그럼 영상을 통해 먼저 만나 보시죠.\n>>> click", "image": "assets/slides/slide_09.jpg", "video": null, "steps": ["assets/slides/slide_09.jpg"], "trans": "wipe", "step_fx": []}, {"index": 10, "hidden": false, "title": "Slide 10", "text": "", "notes": "오늘의 두 주인공을 소개합니다.\nㅇ QFX5250 / QFX5252\n대학생일때, 10Mbps 였던 이더넷이\n1. 상상 그 이상의 속도! 1.6Tbps 이더넷!\n2. 그리고 초 저지연(400ns)/초 고성능의 압도적인 성능!\n3. 압도적인 성능에 따른 열전쟁을 해결하기 위한 – 업계 최초 “100%” Liquid Cooled 스위치\n4. 그리고, 메모리 패브릭 == Scale-UP 스위치\n국내 최초로! 2 개의 혁신적인 하드웨어를 소개 합니다.\n얼마나 더 고속이 될지 상상이 안 된다.\n>>> click\n영상 끝나고 손을 살짝 벌리면서, Thank you\n그 시작은 오늘 이 두개의 하드웨어를 통해 상상해 보시죠.\nQFX5250 Scale-Out 스위치! QFX5252 Scale-Up 스위치!", "image": "assets/slides/slide_10.jpg", "video": "assets/media/media1.mp4", "steps": ["assets/slides/slide_10.jpg"], "trans": "morph", "step_fx": []}, {"index": 11, "hidden": false, "title": "ASIC 칩셋의 전력 소모와 발열이 임계치에 도달", "text": "ASIC 칩셋의 전력 소모와 발열이 임계치에 도달\n공랭(Air Cooling)의 한계로,\n액체 냉각(Liquid Cooling)이 AI DC 인프라의 핵심\n수냉 스위치 내부에 MEP 파헤 치기!\n하드웨어의 미래:\n1.6Tbps\nLiquid Cooled Switch\nASIC\nCold Plate\nCoolant", "notes": "상상 그 이상의 속도! 1.6T 이더넷\nㅇ 하드웨어가 뜨거워지고 있습니다.\n그런데 그 엄청난 속도는 엄청난 열을 발생 -> 열전쟁 시작\nㅇ “Hot Spot”\nㅇ 거대한 Fan의 공랭식으로 감당 안됨: “호~ 호~” 불어서 식힐 수 없음\n>>> click\nCold Plate\nㅇ Direct to Chip Liquid Cooling, AISC 에 부착된 금속판\nㅇ 냉각수(Coolant)가 내부 채널을 통해 순환하며 열을 직접 제거 (전도)\n액체냉각 해야 하는 이유\nㅇ 선풍기 30분, 계곡물 30분: 열용량 3000천배(열 흡수 능력)\n그래서 등장한 게 Liquid Cooling (액체 냉각)\nㅇ Air Cooling(공랭) 대비 35% 이상 전기비용 감소\nㅇ Fan 소음이 없고, 공간도 매우 적게 차지\n메우흥미로운 이야기", "image": "assets/slides/slide_11_s1.jpg", "video": null, "steps": ["assets/slides/slide_11_s0.jpg", "assets/slides/slide_11_s1.jpg"], "trans": "prstTrans", "step_fx": [{"kind": "layer-pop", "src": "assets/overlays/ov_11_s1.png", "x": 45.562, "y": 25.111, "w": 50.187, "h": 71.667, "dir": "from-right", "isExit": false}]}, {"index": 12, "hidden": false, "title": "The Cooling Dilemma", "text": "The Cooling Dilemma\n공랭식(Air Cooling) 방식으로는 더 이상 감당할 수 없는 임계점\nCPU\nGPU\nSilicon Temp (Tcase)\nUnsustainable\nw/ Air cooling\n(지속 불가능한 공랭방식)", "notes": "현재 AI DC 내에서 엄청난 발열로 인한 쿨링 딜레마는..\nㅇ 공랭식(Air Cooling) 방식 -> 더 이상 감당할 수 없는 임계점 넘음\nx 축: 칩-집적도\ny 축: 온도\nGPU 에서 어느 순간 “기술 특이점” 발생: 온도 하키스틱 커브로 증가\n>>> click\nTcase(실리콘 패키지 표면/뚜껑 온도) 의 문제가 발생\nㅇ GPU 85도 이상  Thermal Throttling  에너지 효율 급감  치명적인 성능 저하\nㅇ GPU 막대한 자원 낭비\n빨강색 박스\nㅇ 공랭(Air Cooling) 방식으로 더 이상 감당할 수 없는 임계점 -> Tcase 안정적 유지 불가\n특히 실제 Chip 내 heatmap -> Hot Spot -> Tcase 를 한계 -> Liquid Cooling 필수 -> B300 -> 마지막 공랭 (11RU vs 5RU)\nㅇ 네트워크 == “ASIC”\nPUE(Power Usage Efficiency) 낮추는 노력\n&\n컴퓨팅 밀도 높이고, 전력 소비를 줄이는 유일한 방법\n냉각 효율의 한계\nㅇ 거대한 Heat Sink / Fan\nㅇ 서버 크기의 필연적 증가(공랭)\nㅇ 서버 실장 집적도 크게 감소\nㅇ 에너지 효율 급감으로 비용 증가", "image": "assets/slides/slide_12_s1.jpg", "video": null, "steps": ["assets/slides/slide_12_s0.jpg", "assets/slides/slide_12_s1.jpg"], "trans": "fade", "step_fx": [{"kind": "layer-pop", "src": "assets/overlays/ov_12_s1.png", "x": 4.812, "y": 28.889, "w": 95.188, "h": 64.333, "dir": "from-bottom", "isExit": false}]}, {"index": 13, "hidden": false, "title": "QFX5250: Industry 1st 100% Liquid Cooled", "text": "QFX5250: Industry 1st 100% Liquid Cooled\nASIC\nCold Plate\nCPU\nCold Plate\nCage\nCold Plate\nDC\nBarklip\nOutlet\nInlet", "notes": "Open Ethernet 산업계 최초 100% 수냉 Scale-Out 스위치\n수냉을 위한 주요 컴포넌트: MEP\nㅇ 생소 but 흥미로운 기술, DC 설비 MEP into 수냉 스위치 MEP\n1. Cold Plate\nㅇ CPU, ASIC, Optic, D2D(power)\n2. Liquid 공급 Inlet/Outlet w/Manifold\nㅇ NO FAN -> Cooling pipe\nㅇ 일체형: Manifold 연결위한 호스 없음\n3. 전원 공급 Barklip (클립, 집게)\nㅇ NO 파워케이블, 파워 모듈 -> Power Brick\nOCP 표준에 따른 Component\nㅇ Liquid Cooling 위한 ORv3 Rack Compliance\nㅇ 1.6Tbps 를 지원하는 대규모의 AI 클러스터를 만들고, 초고속 연결을 위해서는 물리적인 혁신이 우선 필요\nDC MEP\nㅇ Mechanical: 공조설비  Chiller/CRAH/Container vs NO FAN/DLC/Cold-Plate/Cooling-Plate & BM\nㅇ Electrical:    전기설비  전기인입/PDU/UPS       vs Bus-Bar/BMC(plug-N-play) & BM\nㅇ Plumbing:   배관설비  Liquid배관/Loop(1, 2차) vs DQBM/Leakage-Detection & BM", "image": "assets/slides/slide_13_s5.jpg", "video": null, "steps": ["assets/slides/slide_13_s0.jpg", "assets/slides/slide_13_s1.jpg", "assets/slides/slide_13_s2.jpg", "assets/slides/slide_13_s3.jpg", "assets/slides/slide_13_s4.jpg", "assets/slides/slide_13_s5.jpg"], "trans": "prstTrans", "step_fx": [{"kind": "layer-pop", "src": "assets/overlays/ov_13_s1.png", "x": 35.625, "y": 17.444, "w": 17.125, "h": 55.0, "dir": "from-bottom", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_13_s2.png", "x": 53.75, "y": 17.333, "w": 17.125, "h": 55.111, "dir": "from-bottom", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_13_s3.png", "x": 67.438, "y": 40.556, "w": 27.312, "h": 18.889, "dir": "from-right", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_13_s4.png", "x": 5.812, "y": 32.444, "w": 25.688, "h": 65.667, "dir": "from-left", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_13_s5.png", "x": 3.062, "y": 55.667, "w": 29.563, "h": 19.0, "dir": "from-left", "isExit": false}]}, {"index": 14, "hidden": false, "title": "QFX5250100% 1.6T Liquid Cooled", "text": "QFX5250100% 1.6T Liquid Cooled\nOverview\nHPC/AI Data Center\n1.6T Ethernet Scale-Out\n100% Liquid Cooling\n업계 최초  64포트 1.6Tbps\nAI/HPC 데이터 센터\nNO Fan, NO Tool", "notes": "Use Case:\n1. HPC/AI Data Center\n2. 1.6T Open Ethernet Scale-Out\n2. 100% Liquid Cooling Infra", "image": "assets/slides/slide_14.jpg", "video": null, "steps": ["assets/slides/slide_14.jpg"], "trans": "morph", "step_fx": []}, {"index": 15, "hidden": false, "title": "QFX5250ORv3", "text": "QFX5250ORv3\nOverview\nHPC/AI Data Center\n100% Liquid Cooling\nScale-Out\nORv3 표준\n2OU(Open Unit), 21\"\n수냉 시스템 유지 보수 용이\n21\"\n2OU\n805mm", "notes": "ORv3 Compliance:\nㅇ 19”: 더이상 GPU서버 같은 고전력/고발열을 감당하기 힘들어\nㅇ OCP에서 제안 -> 폭/깊이가 더 넓은 랙\nㅇ W: 53.3(vs 46.5), H: 9.27(vs 8.89), Depth: 805mm (vs 670mm)\nㅇ 높고, 넓고, 깊다\n>>> click\n특징:\nㅇ 유지 보수 용이\n1. 후면 수냉 Manifold/호스/PDU/파워케이블 장착 -> 공간 부족 문제 해결\n2. 와이드 폭 + 중앙에 전용 전원공급바: 유지보수 용이\n3. 누구나 장착/실장 가능한 Toolless / Plug-and-Play 설계", "image": "assets/slides/slide_15.jpg", "video": null, "steps": ["assets/slides/slide_15.jpg"], "trans": "morph", "step_fx": []}, {"index": 16, "hidden": false, "title": "QFX5250100% Liquid Cooling", "text": "QFX5250100% Liquid Cooling\nOverview\nAI/HPC Data Center\n100% Liquid Cooling\nScale-Out\n100% 수냉 시스템 설계\nDirect to Chip Liquid Cooling\nCold Plate", "notes": "100% Liquid Cooling 달성 목표!\nㅇ 하드웨어 스펙이 아닌, 엔지니어링 결과물\nㅇ NO FAN: 5% 마지막 엔지니어링\nCoolant 순환 설명\nㅇ 후면부에 Coolant 공급\nㅇ Manifold 에 Socket\nㅇ Switch에 Plug\nㅇ No 호스\n>>> click", "image": "assets/slides/slide_16.jpg", "video": null, "steps": ["assets/slides/slide_16.jpg"], "trans": "morph", "step_fx": []}, {"index": 17, "hidden": false, "title": "Cold Plate: 95%", "text": "Cold Plate: 95%\nCold Plate\nMicrochannels\nASIC\nCoolant-In\n(PG25)\nCoolant-Out\nQFX5250Microchannel Architecture", "notes": "Microchannel Cold Plate Architecture\n2차 배관: TCS (Technical Cooling System) Loop\n2차 Technical Water 는 초 순수 수준의 liquid 필요\nㅇ PG25: 25% Propylene Glycol + 75% De-ionized water.\nㅇ 부동액: 유기산, 몸에 해롭지 않음\nㅇ Micro-Gel, Bio-Gel 로 인해 막힐 수 있음\nㅇ 미생물이 번식해서 Gel 형태로 되면 막힘\n10 LPM / 15-25 PSI, inlet 45C", "image": "assets/slides/slide_17_s1.jpg", "video": null, "steps": ["assets/slides/slide_17_s0.jpg", "assets/slides/slide_17_s1.jpg"], "trans": "morph", "step_fx": [{"kind": "layer-pop", "src": "assets/overlays/ov_17_s1.png", "x": 6.0, "y": 20.444, "w": 59.75, "h": 79.556, "dir": "from-bottom", "isExit": false}]}, {"index": 18, "hidden": false, "title": "Riding Heat Sink", "text": "Riding Heat Sink\nQFX5250OSFP Flat-top 1.6T Optic\nHeat Sink\nFlat Top\nCold Plate\nRiding Heat Sink", "notes": "발열의 진짜 복병\nㅇ TH6: 1Kwatt\nㅇ 1.6T optic: 25~30W\nOptic Cage Cold Plate가 Optic 위에 Riding\nOSFP-RHS Optic 실장\nㅇ Riding Heat Sink: 스프링 장착 금속판이 모듈의 평평한 윗면을 눌러줌\nㅇ Cold Plate 가 닿으면서 냉각\nㅇ Flat top: 접촉 면적 늘림 -> Low Profile\nㅇ 일반 IHS 가 들어가지 않도록 설계\n>>> click\n95% 수냉 시스템이라고 했죠? 그 마지막 5%", "image": "assets/slides/slide_18_s2.jpg", "video": null, "steps": ["assets/slides/slide_18_s0.jpg", "assets/slides/slide_18_s1.jpg", "assets/slides/slide_18_s2.jpg"], "trans": "fade", "step_fx": [{"kind": "layer-pop", "src": "assets/overlays/ov_18_s1.png", "x": 1.188, "y": 31.0, "w": 62.625, "h": 38.778, "dir": "from-left", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_18_s2.png", "x": 25.875, "y": 20.556, "w": 74.125, "h": 79.444, "dir": "from-bottom", "isExit": false}]}, {"index": 19, "hidden": false, "title": "마지막 5%의 엔지니어링!“Cooling Plate”", "text": "마지막 5%의 엔지니어링!“Cooling Plate”\nQFX5250Copper Plate & Heat Pipe\nCopper Plate\nHeat Pipe\nCopper Plate\nHeat Pipe\nCopper Plate\nHeat Pipe", "notes": "HPE의 일원의 성과 == “No FAN”\nㅇ DC 내 추가 공랭 설비 완벽 제거\nㅇ 나머지 잔열을 끌어 모음\n수냉 호스를 잠시 제거해 보겠습니다.\n>>> click\nCooling Plate (전도/열전달 플레이트)\nㅇ 부수 소자: 공랭 팬 X -> D2D, 소형 칩셋, 발열 낮은 소자 -> 열 축적 -> Thermal Path 설계\nㅇ Cooling Plate -> No Liquid -> Passive 열전도 -> 근처 Cold Plate로 열 전달\nCooper Plate & Heat Pipe\nㅇ 대류(공냉) 없음 -> 마지막 5% 냉각 달성 -> DC White Space 100%\nㅇ 소량의 순수 증류수(Water)나 특수 냉매가 진공 상태로 밀폐\nㅇ Phase Change: 액체 -> 기체, 일반 구리판 보다 수십배 열전도 빠름", "image": "assets/slides/slide_19_s1.jpg", "video": null, "steps": ["assets/slides/slide_19_s0.jpg", "assets/slides/slide_19_s1.jpg"], "trans": "morph", "step_fx": [{"kind": "morph-full", "dir": "from-bottom", "cx": 50.6, "cy": 49.2}]}, {"index": 20, "hidden": false, "title": "ORv3 21-inch Liquid Cooled Rack", "text": "ORv3 21-inch Liquid Cooled Rack", "notes": "수냉 냉각 (Liquid Cooling)\nㅇ 복잡, 많은 기술 필요\nㅇ OCP 표준 ORv3 랙으로 해결 -> 기막힌 기술 적용\nBlind-Mate 라는 아주 기가 막힌 기술\nㅇ 모든 구성요소가 공구 없이 설치 (Tooless)\nㅇ 전원 공급 장치 DC Busbar + Barklip\nㅇ 냉매 호스를 꼽고 하는 것을 방지 - Manifold 와 만나는 Inlet / Outlet\nㅇ Sliding 방식 Toolless 기술인 Blind Mate\nㅇ 미끄러지듯이 밀면 -> “찰칵” -> 자동으로 결착\nOCP\nㅇ DC내 모든 하드웨어 설계 -> 오픈소스 공유\nㅇ Open == Capex(설비 투자 절감), Opex(운영 유지보수 향상)\nㅇ 서버 / 스위치 / 랙 / 파워 / 수냉 시스템 등", "image": "assets/slides/slide_20_s3.jpg", "video": null, "steps": ["assets/slides/slide_20_s0.jpg", "assets/slides/slide_20_s1.jpg", "assets/slides/slide_20_s2.jpg", "assets/slides/slide_20_s3.jpg"], "trans": "fade", "step_fx": [{"kind": "layer-pop", "src": "assets/overlays/ov_20_s1.png", "x": 64.938, "y": 20.778, "w": 33.125, "h": 66.667, "dir": "from-right", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_20_s2.png", "x": 1.312, "y": 22.111, "w": 43.5, "h": 34.778, "dir": "from-left", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_20_s3.png", "x": 1.062, "y": 55.111, "w": 37.375, "h": 42.333, "dir": "from-left", "isExit": false}]}, {"index": 21, "hidden": false, "title": "DC Busbar & Barklip", "text": "DC Busbar & Barklip\nQFX5250Blindmate", "notes": "가장 큰 특징 중 \"파워\"\n>>> click\n1. 중앙 DC Busbar, Barklip 유지보수 및 공간 효율\nㅇ NO 파워 케이블\nㅇ Rack내 PSU 부터 54V DC 공급\n2. AC to DC 변환 없음 -> 전력 효율 상승\n3. NO 파워 모듈 -> Power Brick (일체형 전력 공급 보드)\n4. 전기사고 막기 위해 : 접지가 먼저 닿음\nAI 시대가 오며 Bus Bar 의 공급 전력이 늘어나야 했음", "image": "assets/slides/slide_21_s1.jpg", "video": null, "steps": ["assets/slides/slide_21_s0.jpg", "assets/slides/slide_21_s1.jpg"], "trans": "fade", "step_fx": [{"kind": "morph-full", "dir": "from-bottom", "cx": 51.9, "cy": 50.0}]}, {"index": 22, "hidden": false, "title": "QFX5250Toolless", "text": "QFX5250Toolless\nInjector", "notes": "Toolless Injector\nㅇ No 드라이버\nㅇ No 랙볼트, Locking 후 Break 기능\nㅇ 충분히 밀고 들어가서, QC/DC busbar 와 만나야 함\nㅇ Insertion force", "image": "assets/slides/slide_22_s1.jpg", "video": null, "steps": ["assets/slides/slide_22_s0.jpg", "assets/slides/slide_22_s1.jpg"], "trans": "fade", "step_fx": [{"kind": "layer-pop", "src": "assets/overlays/ov_22_s1.png", "x": 18.625, "y": 11.778, "w": 68.625, "h": 76.667, "dir": "from-bottom", "isExit": true}]}, {"index": 23, "hidden": false, "title": "QFX5250BMQC, UQDBM", "text": "QFX5250BMQC, UQDBM\nDripless Quick Connect", "notes": "Manifold = 대동맥, Coolant 를 공급\nㅇ 호스 없이, 누수 없이 Quick Connect 로 연결\nㅇ 살짝 어긋나도 들어감\nㅇ 유량: 10 LPM, 유압: 25-45PSI\nㅇ inlet: 7 ~ 45도\nCoolant : 인입 / 인출\nㅇ Plug on Rack\nㅇ Socket on Switch\n>>> 다음은 누수 관련\nBMQD\n- Blind Mate Quick Disconnect\nUQDB\n- Universal Quick Disconnect Blind-Mate Coupling", "image": "assets/slides/slide_23_s2.jpg", "video": "assets/media/media2.mp4", "steps": ["assets/slides/slide_23_s0.jpg", "assets/slides/slide_23_s1.jpg", "assets/slides/slide_23_s2.jpg"], "trans": "fade", "step_fx": [{"kind": "layer-pop", "src": "assets/overlays/ov_23_s1.png", "x": 0.0, "y": 20.778, "w": 100.0, "h": 68.111, "dir": "from-bottom", "isExit": false}, {"kind": "morph-full", "dir": "from-bottom", "cx": 50.0, "cy": 50.0}]}, {"index": 24, "hidden": false, "title": "QFX5250Leakage Sensor", "text": "QFX5250Leakage Sensor\n“Early & In-Operation” leakage detection\nFlexible PCB Leakage Sensor\nSealant\nSkived Fins\nCold Plate", "notes": "똑! 똑! 똑! 물이 새면 어떻 하죠?\nㅇ Early / In-Op 누수 감지 방법\n부팅 전(Early)부터 가동 중(In-Op)\nㅇ 2개의 Sequence\nㄴ 부팅 전 (BMC)  boot up 방지\nㄴ 부팅 후 (CPU)  API 전달 -> 사용자 OK -> 즉시 shutdown\nSkived Fins (스카이브 핀)\nㅇ 방열판\nSealant (씰링 개스킷)\nㅇ 냉각수 침투 방지\nCold Plate Top Cover\nㅇ manifold 연결, liquid 입/출구 순환\nFlexible PCB Leakage Sensor\nㅇ 누수 -> 회로 단락 / 저항 변화 -> BMC/CPU 경고 -> 경고/전원차단", "image": "assets/slides/slide_24_s2.jpg", "video": null, "steps": ["assets/slides/slide_24_s0.jpg", "assets/slides/slide_24_s1.jpg", "assets/slides/slide_24_s2.jpg"], "trans": "split", "step_fx": [{"kind": "layer-pop", "src": "assets/overlays/ov_24_s1.png", "x": 3.125, "y": 25.111, "w": 77.0, "h": 69.111, "dir": "from-bottom", "isExit": true}, {"kind": "layer-pop", "src": "assets/overlays/ov_24_s2.png", "x": 30.062, "y": 22.111, "w": 68.75, "h": 76.778, "dir": "from-bottom", "isExit": false}]}, {"index": 25, "hidden": false, "title": "ASIC", "text": "ASIC\nQFX5250Leakage Detection\n“Drip Tray” leakage sensor\nDrip Tray", "notes": "5%의 마지막 엔지니어링과 더불어\n엔지니어링 Simplicity\nㅇ PCB Leakage Sensor 위치: 호스 방식 vs 모이는 곳\n근본적인 질문 = '실제로 누수가 어디서 발생하고? 냉각수가 어디로 흐르는가’라는\nㅇ 누수 감지 와이어를 호스 전체에 감는 과잉 설계(Over-engineering)\nㅇ manifold, QD, 나사, Joint\nㅇ 누수 -> 호스(표면 장력) -> 아래로 이동\nDrip Plates 배치 -> 중요 위치에만 센서 장착\nㅇ 배관 전체 감싸 설계 복잡도, 불필요한 배선 완전 제거\nㅇ 오탐 방지: 먼지, 단순 결로, 냉각수 PCB 2차 쇼트 방지\n>>> Click", "image": "assets/slides/slide_25_s3.jpg", "video": null, "steps": ["assets/slides/slide_25_s0.jpg", "assets/slides/slide_25_s1.jpg", "assets/slides/slide_25_s2.jpg", "assets/slides/slide_25_s3.jpg"], "trans": "fade", "step_fx": [{"kind": "layer-pop", "src": "assets/overlays/ov_25_s1.png", "x": 8.375, "y": 21.889, "w": 27.562, "h": 73.333, "dir": "from-left", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_25_s2.png", "x": 5.375, "y": 36.111, "w": 33.125, "h": 23.222, "dir": "from-left", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_25_s3.png", "x": 44.062, "y": 20.111, "w": 48.562, "h": 71.889, "dir": "from-right", "isExit": false}]}, {"index": 26, "hidden": false, "title": "QFX5250Industry 1st 1.6T Liquid Cooled Switch", "text": "QFX5250Industry 1st 1.6T Liquid Cooled Switch\nUEC\nUltra Ethernet Transport\nJUNOS EVO\nOverview\nHPC/AI Data Center\n100% Liquid Cooling\nScale-Out", "notes": "어디에 QFX5250 스위치를 사용 가능한지?\nUse Case 는?\nㅇ 전제 조건: 수냉 시스템 + ORv3 표준\n1. Liquid Cooled 방식의 AI/HPC 환경을 위한 Scale-out 환경\n2. 차세대 이더넷 AI Cluster 핵심 기술 = UEC 의 UE Transport 지원", "image": "assets/slides/slide_26.jpg", "video": null, "steps": ["assets/slides/slide_26.jpg"], "trans": "reveal", "step_fx": []}, {"index": 27, "hidden": false, "title": "좀 고려해볼 사항… Blast Radius (radix)", "text": "좀 고려해볼 사항… Blast Radius (radix)\nHigh Radix\nBB#2\nBB#1\nLeaf#1\nLeaf#2\nLow Radix\nSpine#8\nLeaf#3\nLeaf#4\nLeaf#5\nLeaf#6\nLeaf#7\nLeaf#8\nSpine#1\nSpine#3\nSpine#2", "notes": "ㅇ Inference 시대 - 멀티모달/Agentic-AI/동시접속\nㄴ Training -> 대 고객 서비스로 이동\nㄴ JCT 최소화 but also Failure-Resiliency / H/A / Fault-Tolerance\n다양한 관점에서 비교\n1. 유지보수 (업그레이드, 장애처리): Gray Failure\n2. 서비스 (대고객? 테스트?)\n3. 비용: Optic, Cable\n4. 기능: LB vs 샤시내 Latency\nToR 이 편하고 관리도 좋지만,\n- 완벽한 LB 가 되어야 함 -> 반드시 contention 이 발생 -> LB: DLB, Q-Pair 기반 LB, GLB, RLB\n1. Job Scheduling Tuning\n- 상이한 Latency <- ”Jitter” is matter!\n2. 비용: Fan Out\n- Copper(케이블): 극강 가성비, 유지보수 쉬움(optic 일체형)\n- vs Optic, Cable\n3. 서비스 타입\n- 다수의 모델 운영(Recommended Model)\n- vs 하나의 큰 모델 & 서비스 : LLM: rail aligned 되도록 모델을 분할\n4. Integration Test\n- 단위 테스트가 AI Rack 전체가 대상이 됨: Optic, Cable, 특정 서버만, 특정 스위치만 테스트 불가\n5. 장애/운영관리/가용성\n- ToR w/ High Radix: 단일 스위치의 장애가 특정 서버를 고립 또는 전체 네트워크 ½ 고립\n- High Blast Radius", "image": "assets/slides/slide_27_s4.jpg", "video": null, "steps": ["assets/slides/slide_27_s0.jpg", "assets/slides/slide_27_s1.jpg", "assets/slides/slide_27_s2.jpg", "assets/slides/slide_27_s3.jpg", "assets/slides/slide_27_s4.jpg"], "trans": "prstTrans", "step_fx": [{"kind": "layer-pop", "src": "assets/overlays/ov_27_s1.png", "x": 2.125, "y": 35.0, "w": 45.75, "h": 37.667, "dir": "from-left", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_27_s2.png", "x": 52.062, "y": 34.444, "w": 46.062, "h": 38.333, "dir": "from-right", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_27_s3.png", "x": 52.062, "y": 34.444, "w": 8.75, "h": 38.333, "dir": "from-bottom", "isExit": true}, {"kind": "layer-pop", "src": "assets/overlays/ov_27_s4.png", "x": 12.125, "y": 22.556, "w": 75.25, "h": 50.111, "dir": "from-bottom", "isExit": true}]}, {"index": 28, "hidden": false, "title": "상상 그 이상의 속도", "text": "상상 그 이상의 속도\n상상 그 이상의 포트수\nBXF0\nDP1        DP0\n18x800GE\nBXF1\nDP1        DP0\nBXF2\nDP1        DP0\n18x800GE\n18x800GE\nFabric 0\nFabric 4\nFabric 3\nFabric 2\nFabric 1\nFabric 5\nFabric 6\nFabric 7\nFabric 8\nBF\nBF\nBF", "notes": "상상 그 이상의 속도\nㅇ 64 x 1.6 Tbps\n더하기\n상상 그 이상의 포트 수\nㅇ 64 x 12 슬롯(648)\n샤시형 Scale-Up AI 스위치의 설계 Know-How\nㅇ Scale-up 네트워킹은 Rack-scale 솔루션의 일부로 함께 설계(Co-engineered)\nㄴ 최신 AI Rack 에서 벌어지는 Scale-Up기술이 이 원리임\nㄴ 이와 동일한 온고지신: AMD Helios, NVL72\nㄴ 그리고 UAC, ESUN: 1K GPU scale-up 목표", "image": "assets/slides/slide_28_s1.jpg", "video": null, "steps": ["assets/slides/slide_28_s0.jpg", "assets/slides/slide_28_s1.jpg"], "trans": "fade", "step_fx": [{"kind": "layer-pop", "src": "assets/overlays/ov_28_s1.png", "x": 1.875, "y": 20.778, "w": 96.438, "h": 62.667, "dir": "from-bottom", "isExit": false}]}, {"index": 29, "hidden": false, "title": "Scale-Out vs Scale-Up Fabric", "text": "Scale-Out vs Scale-Up Fabric\nScale-Out\nFabric\nN-S\nGPU\nIn-Band\nManagement Network\nOut of Band Management Network\nCompute Fabric\nStorage Fabric\nGPU\nGPU\nScale-Up\nFabric\nCPU\nPCIe\nHBM\nHBM\nGPU\nCPU\nGPU\nCPU\nGPU\nCPU\nGPU\nCPU\nGPU\nCPU", "notes": "여러 시스템의 Interconnection vs 하나의 “Node” 안\nㅇ 실제 3개의 Fabric: PCIe / Scale-Out / Scale-UP\nScale-Up vs Scale-Out 완전히 서로 다른 속성\nㅇ 구리 연결 vs 광 연결: 전송 거리\nㅇ DC scale vs Rack scale: 규모\nㅇ 여러 GPU 들을 하나의 Big Virtual GPU 로 형성 후\nㅇ 수십/수백만개 GPU 의 Interconnection: PCIe vs Purpose-Built\nScale-out 인프라 임무\nㅇ 수십만 개의 GPU 사이에 jitter가 없는, 즉 zero-jitter 연결성 제공\nㅇ 최상의 결과 도달: lowest JCT\nㅇ 분산 컴퓨팅\nScale-up 인프라\nㅇ 더 큰 가상 GPU(virtual GPU), 예를 들어 rack-scale GPU 형성\nㅇ 컴퓨팅의 확장\nㅇ E2E 1 usec", "image": "assets/slides/slide_29_s2.jpg", "video": null, "steps": ["assets/slides/slide_29_s0.jpg", "assets/slides/slide_29_s1.jpg", "assets/slides/slide_29_s2.jpg"], "trans": "split", "step_fx": [{"kind": "layer-pop", "src": "assets/overlays/ov_29_s1.png", "x": 1.75, "y": 28.111, "w": 34.25, "h": 66.778, "dir": "from-left", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_29_s2.png", "x": 65.0, "y": 27.0, "w": 33.188, "h": 69.889, "dir": "from-right", "isExit": false}]}, {"index": 30, "hidden": false, "title": "“Memory Wall” 또 다른 “Interconnection”병목을 찾아라!", "text": "“Memory Wall” 또 다른 “Interconnection”병목을 찾아라!\nGPU\nLeaf\nLeaf\nLeaf\nLeaf\nGPU\nGPU\nGPU\nSpine\nSpine\nScale-Up\nSwitch\nScale-Up\nSwitch\nHBM\nHBM\nHBM\nHBM\nHBM\nHBM\nHBM\nHBM\n0x11_123 ~~~~~ 0x14_123\n0x81_123 ~~~~~ 0x84_123\nMemory Fabric\n0x11_1234 ~~~ 0x84_1234\nGPU\nMemory bandwidth is the new clock speed\n단순 연결을 넘어 \"단일 거대 GPU\"로\nScale-Up의 본질", "notes": "GPU 자체 연산 속도는 병목 아님! – 전력/발열/쿨링/Memory-Wall/통신-방법/Tail-Latency\nAI Cluster Challenge = 병목 찾기!\nㅇ Scale-Oue 은 시스템들간 통신 Interconnection 병목 해결\nㅇ Scale-Up 은 시스템 내에서의 Interconnection 병목 해결\nㅇ Inference 시대 - 멀티모달/Agentic-AI/동시접속 - HBM 진짜 집어 삼키는 괴물\nㄴ 대화 맥락 기억 = KV Cache - 10-100배 폭증\nㄴ So, 하나의 거대한 메모리로 묶어야 함\nㄴ GPU 연산 속도 > Memory B/W, 연산 장치 100% but 10~20% 속도로 데이터 공급\n>>> click\nScale-up의 본질은 \"GPUs를 어떻게 연결할 것인가\"로 귀결\n1. 다수 GPU -> 단일 BIG GPU\n2. 네트워크 통신 vs 메모리 참조\nScale-up의 본질은 \"GPUs를 어떻게 연결할 것인가\"로 귀결\n1. 다수 GPU -> 단일 GPU\n2. 메모리 영역을 서로 연결\n3. 네트워크 통신 -> 메모리 참조\n4. 수천/수만 GPU 코어가 메모리 load/store -> 네트워크 통신 명령 X -> 통신 못하게 물리적 경계를 없앰\n5. 전송 헤더\nㄴ GPU ID 끝 -> No lookup\nDeterministic Latency / Throughput\nㄴ NO Jitter, Loss\nㄴ Peak Speed NO 중요 -> Bursty! OK go! Synchronous 특성 -> Tail Latency 문제 -> 불협 화음 방지\nㄴ 통신 vs clock 과 같이 기계어로 이동\n예시\nㅇ gRPC, API", "image": "assets/slides/slide_30_s4.jpg", "video": null, "steps": ["assets/slides/slide_30_s0.jpg", "assets/slides/slide_30_s1.jpg", "assets/slides/slide_30_s2.jpg", "assets/slides/slide_30_s3.jpg", "assets/slides/slide_30_s4.jpg"], "trans": "morph", "step_fx": [{"kind": "morph-full", "dir": "from-bottom", "cx": 51.8, "cy": 50.7}, {"kind": "layer-pop", "src": "assets/overlays/ov_30_s2.png", "x": 43.375, "y": 55.667, "w": 54.75, "h": 37.333, "dir": "from-right", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_30_s3.png", "x": 42.812, "y": 33.222, "w": 56.312, "h": 59.889, "dir": "from-right", "isExit": false}, {"kind": "morph-full", "dir": "from-bottom", "cx": 51.8, "cy": 46.7}]}, {"index": 31, "hidden": false, "title": "GPU", "text": "GPU\nLeaf\nLeaf\nLeaf\nLeaf\nGPU\nGPU\nGPU\nSpine\nSpine\n8대 스위치 vs “8 슬롯 샤시 스위치 ”\nSwitching Fabric\nSwitching Fabric\nLine\nCard\nPort#1\nPort#2\nLine\nCard\nPort#1\nPort#2\nScale-Up Switch\nScale-Up Switch\nGPUs\nGPUs\nScale-Out\n50~80% 네트워크에 노출되는 시간", "notes": "Scale-UP InterConnection\nㅇ 목적\nㄴ 2-Tier & 1-Hop 구조 매우 거대한 단일 GPU 생성: No Core(S/S)\nㄴ 더 많은 연산 능력 -> 더 크고,나은 모델 -> 최종 AI 승자\nㄴ A Model on 4-GPU -> Layer 간 통신 천문학적으로 높음 -> 여러 Layer 를 One Rack 에 배치 -> Must! (backward/forward pass)\nsharding 예\nㅇ 800Gbps: 1GB 전송 -> 100msec\nㅇ 8개 sharding: 125MB per GPU 전송 -> 12.5msec -> 수신 8x GPU: 수십배 빠른 Scale-Up All-Gather\nㄴ Exposed Networking 최소화\nExposed Networking 최소화\nㅇ 학습 1회 반복(Iteration)당 GPU가 네트워크를 기다리며 소요되는 시간\nㅇ scale-up 없이 scale-out 에 의존 전체 시간 50~80% 네트워크 기다리는 데 소비\nㅇ scale-out보다 수십 배 빠른 초고성능 scale-up network: exposed time을 최소화하는 데 결정적인 도움을 줌\n라우터 8대를 OSPF로 연결해 놓으면 관리자는 8대의 라우터를 개별적으로 관리하고 패킷을 라우팅해야 하지만(Scale-Out),\nㄴ 라인카드 8장을 하나의 샤시 백플레인(Switch Fabric)에 꽂아 라우팅 테이블(메모리)을 하나로 통합해 버리면 외부에서는 그저 포트가 아주 많은 '단 1대의 거대한 샤시 라우터'로 보이는 것(Scale-Up)과 정확히 같은 원리", "image": "assets/slides/slide_31_s3.jpg", "video": null, "steps": ["assets/slides/slide_31_s0.jpg", "assets/slides/slide_31_s1.jpg", "assets/slides/slide_31_s2.jpg", "assets/slides/slide_31_s3.jpg"], "trans": "fade", "step_fx": [{"kind": "layer-pop", "src": "assets/overlays/ov_31_s1.png", "x": 6.312, "y": 20.556, "w": 58.625, "h": 75.889, "dir": "from-bottom", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_31_s2.png", "x": 13.562, "y": 35.556, "w": 72.688, "h": 46.333, "dir": "from-bottom", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_31_s3.png", "x": 4.688, "y": 0.0, "w": 82.438, "h": 82.111, "dir": "from-bottom", "isExit": false}]}, {"index": 32, "hidden": false, "title": "Deterministic Latency / Throughput", "text": "Deterministic Latency / Throughput\nSwitch\nIBEH\nIBTH\nData Link\nPhysical\nUDP\nIP\nGPU-1\nGPU-2\nIBEH\nIBTH\nData Link\nData Link\nUDP\nIP\n64 ~ 4KB 가변길이  페이로드\n64B Header\nScale-UP\nGPU-1\nGPU-2\nHBM\nHBM\n0x11_1234\n0x82_5678\n11\n81\n640B\n0x82\nGPU-3\nGPU-N\nGPU-3\nGPU-3\nG\nG\nG\nG\n대역폭 절감, Ethernet 장점 채택\n10bit\n512bit\nPacking Delay\n패킷화(Packetizing)를 버리고,\n\"메모리 직거래(Memory Semantics)\"로!", "notes": "AI Networking 에서 “Deterministic” Latency/Throughput 매우 중요\nㅇ why? Jitter is Matter\nㄴ 가장 느린 작업이 JCT 결정\nㅇ 최대의 성능을 모두 동일하게 발휘\nMemory Semantic = 메모리 전용 대화법\nㅇ 내게 아닌데, 내것 처럼 address 로 접근 vs Packetizing\n데이터 쓰고,읽고 -> 패킷을 모아 -> Encap(packetizing) -> Decap -> W/RR/W\nㅇ프로토콜 헤더가 무겁고 스위치 처리 지연\nㄴ 네퉉쟁이 – 모아 보냄 – 효율적 – but, 141개 모음 – GPU 수백nsec 서 있음\nㄴ 얼마나 많이 vs 얼마나 일정하고 빠르게(Deterministic)\n1. 고정길이\t\tvs 가변길이\nㅇ No Assemble / Fragmentation\no deteministic latency / performance\n2. NO Encap & Decap\tvs 10bit address 를 MMU로 읽음\no 64 바이트 헤더 vs 64 비트 초경량 헤더\n3. NO lookup\tvs Memory 주소\no FCS, CRC(4KB), Mac / IP / UDP lookup 지연\no 패킷이 들어오면, 무결성 검사 +  L2/L3 헤더를 파싱 +  MAC/RIB/FIB -> TCAM Lookup -> ECMP -> Queuing vs 1 clock(57bit lookup)\no 1K table vs M table\n4. INC\nㅇ 요청을 한 번 내보내고 응답 수신 -> 대역폭2배 절감\nㅇ reduce 연산 -> 전체 전달 / 수신\n5. Resiliency\no FEC, CRC, LLR\n6. Multi-Tenancy\nㅇ VLAN, VRF\n패킹 대기 지연(Packing Delay) 폭증:\nㅇ GPU의 Load/Store 메모리 트랜잭션: 64B~256B\nㅇ 64B 기준 140번 트랜잭션: 하염없는 패킹 버퍼\nㄴ나노초 단위 원격 HBM 읽기 -> 수 마이크로초 동안 지연\n직렬화 지연(Serialization Delay) 및 Head-of-Line (HoL) 블로킹:\nㅇ 케이블 통과 시간\nㄴ 9Kb Packing= 180ns vs 640B = 12.8ns\nㄴ GPU가 당장 다음 연산을 위해 급하게 64B Read Request -> 스위치 포트 앞에서 9KB짜리 점보 프레임 뒤에 줄을 서게 되면(HoL Blocking), 스위치 1홉에서만 수백 나노초 소비", "image": "assets/slides/slide_32_s6.jpg", "video": null, "steps": ["assets/slides/slide_32_s0.jpg", "assets/slides/slide_32_s1.jpg", "assets/slides/slide_32_s2.jpg", "assets/slides/slide_32_s3.jpg", "assets/slides/slide_32_s4.jpg", "assets/slides/slide_32_s5.jpg", "assets/slides/slide_32_s6.jpg"], "trans": "fade", "step_fx": [{"kind": "layer-pop", "src": "assets/overlays/ov_32_s1.png", "x": 1.938, "y": 85.333, "w": 41.125, "h": 8.0, "dir": "from-left", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_32_s2.png", "x": 44.0, "y": 19.111, "w": 55.75, "h": 18.444, "dir": "from-right", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_32_s3.png", "x": 54.125, "y": 34.444, "w": 35.75, "h": 39.556, "dir": "from-right", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_32_s4.png", "x": 26.25, "y": 34.889, "w": 49.438, "h": 60.778, "dir": "from-bottom", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_32_s5.png", "x": 1.812, "y": 83.111, "w": 26.5, "h": 12.556, "dir": "from-left", "isExit": false}, {"kind": "morph-full", "dir": "from-bottom", "cx": 50.8, "cy": 46.6}]}, {"index": 33, "hidden": false, "title": "“Scale Up”", "text": "“Scale Up”\nSONiC\nUALo”Ethernet\"\nLiquid-Cooled\nQFX5252Industry 1st Ethernet Scale-Up for HPE-AMD Helios", "notes": "Open Ethernet 을 GPU 시스템 안으로! == Memory Fabric\nㅇ AI Rack Scale 내 Scale-Up 단일 벤더에 의해 통제\nㅇ 개방형 표준(Open Ethernet) 기반의 고객 대안\n일반 스위치가 아닌\nㅇ Scale-Up \"스위치 Tray”\n1. AI 서버내 메모리 통신 표준에 Ethernet 아키텍처 채택\nㅇ UALoE\nㅇ 72 GPU, 31TBM HBM\nㅇ 14.4Tbps per GPU\n2. Liquid Cooled\n3. Junos 가 아닌 Open 환경 -> SONiC 탑재\nㅇ AI Cluster 오픈생태계에서 신속한 기능 개발 및 기술 혁신", "image": "assets/slides/slide_33.jpg", "video": null, "steps": ["assets/slides/slide_33.jpg"], "trans": "prstTrans", "step_fx": []}, {"index": 34, "hidden": false, "title": "HPE Cray Super Computing", "text": "HPE Cray Super Computing\nPackaging Know-How\n200G Fly-over cables to GPUs via\nback-plane cartridge\nTwo ASIC with Liquid-cooling\nSwitch Tray\nQFX5252Switch Tray\n1,000번의 설계 변경", "notes": "또 다른 하드웨어 혁신 2탄!\nㄴ 쌍둥이 동생\n>>> click\n1,000 번의 설계 변경!\nㅇ Scale-up 네트워킹은 AI Rack Scale의 일부로 함께 설계(Co-engineered)\n모든 부품을 패키징 하면서 신호 무결성을 유지하는 것은 상당한 과제\n1. DLC\nㅇ 100% Liquid Cooling, 204.8Tbps, Non-Blocking\n2. 200G Flyover 케이블 (6.5km)\nㅇ 후면 케이블 카트리지와 연결\nㅇ 초고주파 신호 -> PCB 구리 트레이스(Trace) 배선 -> 삽입 손실(Insertion Loss), 전송 노이즈가 급격히 커짐\nㅇ Packaging Know-How\nㅇ Signal Integrity(신호 무결성)\n3. GPU 서로 직접 바라보고, UALink 시멘틱 사용\nㅇ SONiC, AINetOps\nCompute Tray/Switch Tray\nㄴ Scale-Up 이동 거리 최소화 후면에 포트 배치 및 Copper Tray\n속도\nㄴ Byte for 메모리, bps for 통신", "image": "assets/slides/slide_34_s1.jpg", "video": null, "steps": ["assets/slides/slide_34_s0.jpg", "assets/slides/slide_34_s1.jpg"], "trans": "morph", "step_fx": [{"kind": "morph-full", "dir": "from-bottom", "cx": 51.2, "cy": 51.1}]}, {"index": 35, "hidden": false, "title": "QFX5252Open Ethernet Scale-Up", "text": "QFX5252Open Ethernet Scale-Up\nUALoE\n72 x MI455\n14.4T per GPU\nScale-Up\nCompute Tray-18\nCompute Tray-1\nSwitch Tray-1\nSwitch Tray-6\n6 x 200G x 12\n1\n72\n2\n3\n4\n69\n70\n71", "notes": "HPE 일원의 힘!\n전력 무결성, 신호 무결성을 위해 1,000 번의 설계 변경!\nㄴ memory transaction vs 통신(protocol, host)\nㄴ memory semantic(one OS)\n6 x QFX5252 Switch Tray\n18 x Compute Tray & 72 GPUs\n초 저지연, 초 고성능 -> Open Ethernet 구현 -> 전 세계 첫 번째 플랫폼\nScale-Up UALoE Network\nㅇ 논블록킹, GPU Full-mesh, Single-Hop, Ulara Low Latency\n초저지연(Ultra-low Latency) 및 제로 소프트웨어 오버헤드:\nㅇ 통신 버퍼 복사나 핸드셰이크 과정 없이, 대기 시간이 통상적인 네트워크 패킷 전송보다 압도적으로 짧음\nOpen\nㅇ 폐쇄적인 전용 인터커넥트 대신, Open 표준 고속 이더넷(Ethernet SerDes, 스위칭 실리콘, 광/동선 케이블 생태계) 사용\nLatency (vs IB)\n- Static MAC –  No learning, No Flooding, No Aging\n- L2 & VLAN - Eliminates the need for dynamic routing protocols ( as of today)\nSONiC (for open)\n- not JUNOS\nAMD는 기본적으로 마더보드 상에서 GPU들을 직접 연결하던 로우레벨 패킷을 가져와 Ethernet 헤더로 캡슐화(Encapsulating)합니다.\n그리고 랙 내의 어떤 GPU에서 다른 어떤 GPU로든 단 한 번의 Switch Hop(Single Switch Hop)만으로 연결되어 랙 전반에 걸쳐 일관된 Latency를 보장합니다.\n심지어 단일 Compute Tray 내에 있는 4개의 GPU끼리도 스위치를 거쳐 통신하므로, 동일 트레이 내의 GPU 간 통신이든 시스템 내 72개 GPU 중 어느 것과 통신하든 완전히 동일한 Latency를 갖습니다.\nEthernet이 제공하는 가치 중 하나는 복원력(Resilience)입니다. 초저지연 독점 인터커넥트를 사용하는 NVL72를 배포하며 겪은 과제 중 하나가 바로 복원력 문제인데, Ethernet은 Link Layer부터 상위 계층 전반에 걸쳐 강력한 복원력 기능이 내장되어 있습니다.\n또한 네트워크 소프트웨어 관리를 통해 가상 네트워크를 생성할 수 있어, 랙 내부에 임의의 GPU 그룹으로 구성된 Virtual Pods(vPods)를 만들 수 있습니다. 이는 Multi-tenancy 환경에서 리소스 활용을 극대화하는 데 큰 도움이 됩니다.", "image": "assets/slides/slide_35_s1.jpg", "video": null, "steps": ["assets/slides/slide_35_s0.jpg", "assets/slides/slide_35_s1.jpg"], "trans": "morph", "step_fx": [{"kind": "layer-pop", "src": "assets/overlays/ov_35_s1.png", "x": 36.625, "y": 36.444, "w": 28.312, "h": 54.0, "dir": "from-bottom", "isExit": false}]}, {"index": 36, "hidden": false, "title": "OPEN Ethernet", "text": "36\nOPEN Ethernet\nHPE\nScale-Out  Scale-UP", "notes": "Open Ethernet의 선봉장\n폐쇄형 독점 스택 vs 개방형 표준 스택의 갈림길\no 표준 이더넷을 주장 만 할때,\nHPE 는… 만들어 냈습니다.\n1. 1.6Tbps 그 상상 이상의 속도!\n3. 초 고성능을 위한 100% Liquid Cooled Switch\n4. 세상에 하나 뿐인 AI 랙스케일 Scale-UP 스위치 트레이\n5. 여기에 적용된 Ethernet 기반 Scale-Out/Scale-Up\nNVIDIA 진영 외 업계 최초의 기업", "image": "assets/slides/slide_36.jpg", "video": null, "steps": ["assets/slides/slide_36.jpg"], "trans": "morph", "step_fx": []}, {"index": 37, "hidden": false, "title": "ESUN", "text": "ESUN\nUALoE\nUALink\nNVLink\nInfiniband\nRoCEv2\nUET\nXPU\nSUE-T\nESUN L2\nEth. DL\nEth. PHY\nXPU\nUALink TL\nMAC\nEth. DL\nEth. PHY\nXPU\nUALink TL\nUALink DL\nEth. PHY\nNVSwitch\nXPU\nNVLink stack\n(Ethernet)\n(Ethernet)\nIB Switch\nXPU\nIBEH\nIBTH\nXPU\nIBEH\nIBTH\nEth. DL\nEth. PHY\nXPU\nUET\nEth. PHY\n(Ethernet)\n(Ethernet)\nUDP\nIP\nThe. DL\nIP\nUDP\nMemory Transaction\nRDMA Transport\nEthernet\nIP\nEthernet SON(↔)에서  SUN(↑)으로 AI Transport 의 혁신\nEthernet Switch\nUAL Switch", "notes": "eSON\nㅇIB -> RoCEv2  UET 진화 중\nㄴ Infinibnad TH/EH, IP/UDP 기반 전송 (IB transport)\nㄴ MRC, MetaRoCE -> 수십만 GPU 통신 병목 해결\neSUN\nㅇ NVILINK 폐쇠 기술 제외\nㄴ Ethernet 최대한 활용: Phy only, PL/DL, Ualink Over Eth.\nUALink: latency를 위해 PL 위 모든 계층 최적화\nESUN: COTS Ethernet 최대한 활용 + 상위 레이어 프로토콜 정의\nUALoE: 이 둘을 결합 – Ethernet 스위치 위에 UALink 프로토콜 전송\nㅇ두 개방형 접근 방식을 연결\nUALink\nㅇ UALink Consortium에서 만든 개방형 interconnect\nㄴ IEEE 802.3 PHY  + 독자적인 Data Link, Transaction 및 Protocol 계층을 정의\nUALoE\nㅇ UALink 프로토콜 over Ethernet\nㄴ 표준 Ethernet 스위치 그대로 사용 가능\nESUN\nㅇ Ethernet PL/DL 유지\nㄴ IP/UDP -> 자체 header 대체\nㄴ TL 계층은 SUE-T 이용\nScale-Up 특징 (Scale-Out 에 비해 단순, within Rack)\n스케일 업 네트워크는 대역폭이 훨씬 높고, RTT가 낮고, 속도는 스케일 아웃 속도보다 훨씬 클 것으로 예상\n스케일 업 네트워크에 많은 NIC\n간단한 Go-Back-N, PFC 또는 최신 CBFC를 사용하여 XPU 간에 무손실 작동\nvs Scale-Out: NCCL, QP, In-cast, CBFC, 네트워킹 등\nNVIDIA의 독점 기술인 NVLink/NVSwitch(Scale-up) 생태계를 타파하고 '개방형 표준'을 만들려는 목적\n완전 새로운 전용 스택을 만드느냐(UALink) vs 기존 이더넷을 개량해서 쓰느냐(ESUN/SUE-T)\nUALink는 \"이더넷은 아무리 고쳐 써도 한계가 있으니 전용 스택을 쓰자\"는 입장이고,\nESUN/SUE-T는 \"이미 잘 깔려 있는 이더넷 생태계를 조금만 고쳐서 가성비를 잡자\"는 입장입니다\n기술별 핵심 정체성: Eth 기반 hrd 만 사용 후 Memory transaction 을 이뤄지게 하는 방법\nUALoE 14Byte eth hrd 만 사용, 복잡한 IP 라우팅 헤더 스택을 최소화하여 오버헤드를 줄인 방식\nUALink (Ultra Accelerator Link):\n오픈형 NVLink, AMD의 Infinity Fabric(XGMI) 기술 기반 GPU 간의 메모리를 직접 공유(Load/Store)하기 위해 설계된 완전히 새로운 물리/링크/전송 계층 스택\nESUN (Ethernet Scale-Up Networking):\n이더넷의 다이어트\n기존 이더넷 스위치와 PHY(물리계층)를 그대로 쓰되, 스케일업에 방해가 되는 거대한 IP/UDP 헤더(20~40B)를 제거하고 4B 수준의 초경량 헤더(EH)로 바꾸는 프레이밍 기술입니다.\nSUE-T (Scale-Up Ethernet Transport):\n**\"이더넷 위에서 도는 메모리 통신\"**입니다. ESUN이 만든 가벼운 통로 위에서 실제 GPU의 메모리 주소를 읽고 쓰는 로직을 담당하는 전송 프로토콜입니다.\nESUN/SUE-T: < 400ns E2E 목표\n3. 세 기술의 역학 관계 (공존 혹은 경쟁)\n사실 이 기술들은 서로 대립하기보다 **\"어떤 하드웨어를 선호하느냐\"**에 따른 선택지라고 볼 수 있습니다.\n결합 관계: ESUN과 SUE-T는 한 세트입니다. ESUN이 하부 프레임을 짜고, SUE-T가 그 위에서 데이터를 실어 나릅니다.\n경쟁 관계:\nUALink는 \"이더넷은 아무리 고쳐 써도 한계가 있으니 전용 스택을 쓰자\"는 입장이고,\nESUN/SUE-T는 \"이미 잘 깔려 있는 이더넷 생태계를 조금만 고쳐서 가성비를 잡자\"는 입장입니다.\nBroadcom의 전략: Broadcom은 UALink 컨소시엄의 의장이자 ESUN/SUE-T의 주도자이기도 합니다. 즉, **\"전용 스택(UALink) 시장\"**과 \"이더넷 개량(ESUN) 시장\" 둘 다 장악하여 NVIDIA를 압박하려는 전략입니다.\n요약: 그래서 관계가 어떻게 되나?\nUALink는 NVIDIA의 NVLink 하드웨어 자체를 대체하는 강력한 경쟁자입니다.\nESUN/SUE-T는 NVIDIA가 NVLink를 위해 별도의 패브릭을 구성하는 것과 달리, 이더넷 하나로 Scale-Up까지 다 해결하려는 범용적 접근입니다.\n결과적으로 사용자는 \"최강의 성능을 위해 전용 패브릭(UALink)을 깔 것인가\" 아니면 **\"관리와 비용 효율을 위해 개량된 이더넷(ESUN/SUE-T)을 쓸 것인가\"**를 선택하게 될 것입니다.\n72 AMD Instinct MI455X GPUs per rack, delivering 260 TB of scale-up bandwidth, 2.9 EF FP4 performance, 31 TB of HBM4, and 1.4 PB/s memory bandwidth\nIndustry-first scale-up Ethernet architecture that complements HPE Juniper’s scale-out and scale-across solutions, creating a unified AI networking portfolio\nOpen, standards-based design built on OCP Open Rack Wide specs and open Ethernet to maximize interoperability and avoid vendor lock-in\nDelivered as a turnkey solution by HPE with expertise in liquid cooling and exascale deployment, accelerating customer time to production\nXPU에는 많은 병렬성이 있으며 스케일업 전송 프로토콜은 여러 평면에서 동시에 XPU 간 연결을 지원해야 합니다. 전력 및 면적 효율성을 달성하기 위해 그리고 XPU 간 배포 토폴로지가 제한되어 있기 때문에 비교적 간단한 전송이 사용됩니다. 전송 프로토콜은 단일 스위치 홉을 통해 소스에서 대상 XPU로 상위 계층 데이터의 안정적인 전달을 제공해야 합니다. 스케일업 토폴로지는 스케일 아웃 네트워크와 마찬가지로 다중 평면 및 다중 레일일 수 있습니다. 이러한 네트워크를 위한 효율적인 전송 프로토콜을 구축하는 핵심 부분은 사용 가능한 평면에서 데이터를 효과적으로 로드 밸런싱하고 네트워크에서 HOL 차단을 일으키지 않고 다대일 트래픽(인캐스트) 트래픽 패턴을 처리하는 것입니다.\n스케일 아웃 토폴로지에서는 전송 계층에 멀티패스 동작이 명시적으로 포함되도록 하여 이를 달성합니다. 이는 현재 RoCEv2의 경우 NCCL과 같은 집단 라이브러리에서 QP 스케일링을 사용하여 수행되고 Ultra Ethernet Transport와 같은 패킷 스프레이 전송에 의해 기본적으로 수행됩니다. 잉캐스트 트래픽 패턴을 처리하기 위해 RoCEv2는 PFC를 사용하지만 차세대 전송에서는 HOL(Head-of-Line) 차단으로 인한 성능 이상을 방지하기 위해 더 이상 사용되지 않습니다. 대신 네트워크가 사일런트 패킷 드롭을 방지하기 위해 삭제된 패킷의 헤더를 우선 순위를 지정하여 대상으로 전달하는 패킷 트리밍이 사용됩니다.\n스케일 업 네트워크에 동일한 솔루션을 채택하는 것은 실용적이지 않습니다. 스케일 업 네트워크는 대역폭이 훨씬 높고, RTT가 낮고, 규모가 더 작고, 곧 출시될 예정인 다른 요구 사항이 있어 다른 절충안이 필요합니다. 패킷 스프레이를 활용하는 스케일 아웃 네트워크는 송신자와 수신자 모두에서 PSN별 및 경로별 추적이 필요하므로 복잡합니다. 이러한 복잡성은 스케일 아웃 네트워크가 충돌을 방지하는 데 유용하지만 스케일 업 네트워크에는 필요하지 않습니다. 단일 계층 토폴로지에서는 평면 내 충돌이 발생할 수 없습니다. 트리밍 및 선택적 재전송을 사용하는 스케일 아웃 방식은 더 큰 네트워크에 매우 유용하지만 패킷 추적 비트맵 및 선택적 승인이 필요하므로 면적과 비용이 증가하여 복잡합니다. 스케일 업 전송 속도는 스케일 아웃 속도보다 훨씬 클 것으로 예상됩니다. 스케일 아웃 NIC에서 지원하는 현재 대역폭은 800Gbps이므로 스케일 업 네트워크에 많은 NIC가 필요합니다. 이는 면적 및 전력 관점에서 어렵습니다. 마지막으로 스케일 업 전송이 제공해야 하는 엔드포인트는 모두 미리 알려져 있습니다(활성 XPU 모두). 연결은 부팅 시 정적으로 설정하고 평면과 대상 XPU가 모두 활성 상태인 한 유지할 수 있습니다. 이를 통해 전송 프로토콜에서 연결 설정 및 확장 결정을 더욱 간소화할 수 있습니다. 훨씬 더 간단한 솔루션은 평면당 단일 경로 전송을 사용하는 것입니다. 무손실 작동에 의존하면 훨씬 더 간단한 전송이 가능하며, 여기서 간단한 Go-Back-N을 사용하여 드물게 발생하는 손실로부터 복구하므로 전송 상태가 훨씬 작아지고 송수신 처리가 더 간단해집니다. 손상으로 인한 패킷 손실을 더욱 줄이기 위해 LLR(수신기에서 FCS 체크섬이 실패할 때 패킷을 재전송하는 스위치 기능)을 사용할 수 있는 경우 활성화됩니다. Go-Back-N 전송을 효율적으로 지원하기 위해 네트워크는 PFC 또는 최신 CBFC를 사용하여 XPU 간에 무손실 작동을 활성화하도록 구성됩니다. 흐름 제어 및 결과적인 HOL(Head-of-Line) 차단을 방지하기 위해 최첨단 혼잡 제어를 엔드포인트에서 사용해야 합니다. XPU당 여러 네트워크 인터페이스를 사용한다는 것은 트래픽이 외부 모듈(예: XPU)에서 해당 인터페이스를 통해 로드 밸런싱되어야 함을 의미합니다. 단일 SUE 인스턴스가 여러 포트를 제공하는 경우 해당 네트워크 인스턴스는 정렬되지 않은 모드에서 포트/평면에서만 로드 밸런싱할 수 있습니다. 즉, 로드 밸런싱 계층은 모든 스케일 업 인터페이스의 모든 평면에서 트래픽을 분산해야 합니다. 이는 SUE 위에서 수행됩니다.\neSON\nㅇIB -> RoCEv2 → UET 진화 중\nㄴ Infinibnad TH/EH, IP/UDP 기반 전송 (IB transport)\nㄴ MRC, MetaRoCE -> 수십만 GPU 통신 병목 해결\neSUN\nㅇ NVILINK 폐쇠 기술 제외\nㄴ Ethernet 최대한 활용: Phy only, PL/DL, Ualink Over Eth.\nUALink: latency를 위해 PL 위 모든 계층 최적화\nESUN: COTS Ethernet 최대한 활용 + 상위 레이어 프로토콜 정의\nUALoE: 이 둘을 결합 – Ethernet 스위치 위에 UALink 프로토콜 전송\nㅇ두 개방형 접근 방식을 연결\nUALink\nㅇ UALink Consortium에서 만든 개방형 interconnect\nㄴ IEEE 802.3 PHY  + 독자적인 Data Link, Transaction 및 Protocol 계층을 정의\nUALoE\nㅇ UALink 프로토콜 over Ethernet\nㄴ 표준 Ethernet 스위치 그대로 사용 가능\nESUN\nㅇ Ethernet PL/DL 유지\nㄴ IP/UDP -> 자체 header 대체\nㄴ TL 계층은 SUE-T 이용\nScale-Up 특징 (Scale-Out 에 비해 단순, within Rack)\n스케일 업 네트워크는 대역폭이 훨씬 높고, RTT가 낮고, 속도는 스케일 아웃 속도보다 훨씬 클 것으로 예상\n스케일 업 네트워크에 많은 NIC\n간단한 Go-Back-N, PFC 또는 최신 CBFC를 사용하여 XPU 간에 무손실 작동\nvs Scale-Out: NCCL, QP, In-cast, CBFC, 네트워킹 등\nNVIDIA의 독점 기술인 NVLink/NVSwitch(Scale-up) 생태계를 타파하고 '개방형 표준'을 만들려는 목적\n완전 새로운 전용 스택을 만드느냐(UALink) vs 기존 이더넷을 개량해서 쓰느냐(ESUN/SUE-T)\nUALink는 \"이더넷은 아무리 고쳐 써도 한계가 있으니 전용 스택을 쓰자\"는 입장이고,\nESUN/SUE-T는 \"이미 잘 깔려 있는 이더넷 생태계를 조금만 고쳐서 가성비를 잡자\"는 입장입니다\n기술별 핵심 정체성: Eth 기반 hrd 만 사용 후 Memory transaction 을 이뤄지게 하는 방법\nUALoE 14Byte eth hrd 만 사용, 복잡한 IP 라우팅 헤더 스택을 최소화하여 오버헤드를 줄인 방식\nUALink (Ultra Accelerator Link):\n오픈형 NVLink, AMD의 Infinity Fabric(XGMI) 기술 기반 GPU 간의 메모리를 직접 공유(Load/Store)하기 위해 설계된 완전히 새로운 물리/링크/전송 계층 스택\nESUN (Ethernet Scale-Up Networking):\n이더넷의 다이어트\n기존 이더넷 스위치와 PHY(물리계층)를 그대로 쓰되, 스케일업에 방해가 되는 거대한 IP/UDP 헤더(20~40B)를 제거하고 4B 수준의 초경량 헤더(EH)로 바꾸는 프레이밍 기술입니다.\nSUE-T (Scale-Up Ethernet Transport):\n**\"이더넷 위에서 도는 메모리 통신\"**입니다. ESUN이 만든 가벼운 통로 위에서 실제 GPU의 메모리 주소를 읽고 쓰는 로직을 담당하는 전송 프로토콜입니다.\nESUN/SUE-T: < 400ns E2E 목표\n3. 세 기술의 역학 관계 (공존 혹은 경쟁)\n사실 이 기술들은 서로 대립하기보다 **\"어떤 하드웨어를 선호하느냐\"**에 따른 선택지라고 볼 수 있습니다.\n결합 관계: ESUN과 SUE-T는 한 세트입니다. ESUN이 하부 프레임을 짜고, SUE-T가 그 위에서 데이터를 실어 나릅니다.\n경쟁 관계:\nUALink는 \"이더넷은 아무리 고쳐 써도 한계가 있으니 전용 스택을 쓰자\"는 입장이고,\nESUN/SUE-T는 \"이미 잘 깔려 있는 이더넷 생태계를 조금만 고쳐서 가성비를 잡자\"는 입장입니다.\nBroadcom의 전략: Broadcom은 UALink 컨소시엄의 의장이자 ESUN/SUE-T의 주도자이기도 합니다. 즉, **\"전용 스택(UALink) 시장\"**과 \"이더넷 개량(ESUN) 시장\" 둘 다 장악하여 NVIDIA를 압박하려는 전략입니다.\n요약: 그래서 관계가 어떻게 되나?\nUALink는 NVIDIA의 NVLink 하드웨어 자체를 대체하는 강력한 경쟁자입니다.\nESUN/SUE-T는 NVIDIA가 NVLink를 위해 별도의 패브릭을 구성하는 것과 달리, 이더넷 하나로 Scale-Up까지 다 해결하려는 범용적 접근입니다.\n결과적으로 사용자는 \"최강의 성능을 위해 전용 패브릭(UALink)을 깔 것인가\" 아니면 **\"관리와 비용 효율을 위해 개량된 이더넷(ESUN/SUE-T)을 쓸 것인가\"**를 선택하게 될 것입니다.\n72 AMD Instinct MI455X GPUs per rack, delivering 260 TB of scale-up bandwidth, 2.9 EF FP4 performance, 31 TB of HBM4, and 1.4 PB/s memory bandwidth\nIndustry-first scale-up Ethernet architecture that complements HPE Juniper’s scale-out and scale-across solutions, creating a unified AI networking portfolio\nOpen, standards-based design built on OCP Open Rack Wide specs and open Ethernet to maximize interoperability and avoid vendor lock-in\nDelivered as a turnkey solution by HPE with expertise in liquid cooling and exascale deployment, accelerating customer time to production\nXPU에는 많은 병렬성이 있으며 스케일업 전송 프로토콜은 여러 평면에서 동시에 XPU 간 연결을 지원해야 합니다. 전력 및 면적 효율성을 달성하기 위해 그리고 XPU 간 배포 토폴로지가 제한되어 있기 때문에 비교적 간단한 전송이 사용됩니다. 전송 프로토콜은 단일 스위치 홉을 통해 소스에서 대상 XPU로 상위 계층 데이터의 안정적인 전달을 제공해야 합니다. 스케일업 토폴로지는 스케일 아웃 네트워크와 마찬가지로 다중 평면 및 다중 레일일 수 있습니다. 이러한 네트워크를 위한 효율적인 전송 프로토콜을 구축하는 핵심 부분은 사용 가능한 평면에서 데이터를 효과적으로 로드 밸런싱하고 네트워크에서 HOL 차단을 일으키지 않고 다대일 트래픽(인캐스트) 트래픽 패턴을 처리하는 것입니다.\n스케일 아웃 토폴로지에서는 전송 계층에 멀티패스 동작이 명시적으로 포함되도록 하여 이를 달성합니다. 이는 현재 RoCEv2의 경우 NCCL과 같은 집단 라이브러리에서 QP 스케일링을 사용하여 수행되고 Ultra Ethernet Transport와 같은 패킷 스프레이 전송에 의해 기본적으로 수행됩니다. 잉캐스트 트래픽 패턴을 처리하기 위해 RoCEv2는 PFC를 사용하지만 차세대 전송에서는 HOL(Head-of-Line) 차단으로 인한 성능 이상을 방지하기 위해 더 이상 사용되지 않습니다. 대신 네트워크가 사일런트 패킷 드롭을 방지하기 위해 삭제된 패킷의 헤더를 우선 순위를 지정하여 대상으로 전달하는 패킷 트리밍이 사용됩니다.\n스케일 업 네트워크에 동일한 솔루션을 채택하는 것은 실용적이지 않습니다. 스케일 업 네트워크는 대역폭이 훨씬 높고, RTT가 낮고, 규모가 더 작고, 곧 출시될 예정인 다른 요구 사항이 있어 다른 절충안이 필요합니다. 패킷 스프레이를 활용하는 스케일 아웃 네트워크는 송신자와 수신자 모두에서 PSN별 및 경로별 추적이 필요하므로 복잡합니다. 이러한 복잡성은 스케일 아웃 네트워크가 충돌을 방지하는 데 유용하지만 스케일 업 네트워크에는 필요하지 않습니다. 단일 계층 토폴로지에서는 평면 내 충돌이 발생할 수 없습니다. 트리밍 및 선택적 재전송을 사용하는 스케일 아웃 방식은 더 큰 네트워크에 매우 유용하지만 패킷 추적 비트맵 및 선택적 승인이 필요하므로 면적과 비용이 증가하여 복잡합니다. 스케일 업 전송 속도는 스케일 아웃 속도보다 훨씬 클 것으로 예상됩니다. 스케일 아웃 NIC에서 지원하는 현재 대역폭은 800Gbps이므로 스케일 업 네트워크에 많은 NIC가 필요합니다. 이는 면적 및 전력 관점에서 어렵습니다. 마지막으로 스케일 업 전송이 제공해야 하는 엔드포인트는 모두 미리 알려져 있습니다(활성 XPU 모두). 연결은 부팅 시 정적으로 설정하고 평면과 대상 XPU가 모두 활성 상태인 한 유지할 수 있습니다. 이를 통해 전송 프로토콜에서 연결 설정 및 확장 결정을 더욱 간소화할 수 있습니다. 훨씬 더 간단한 솔루션은 평면당 단일 경로 전송을 사용하는 것입니다. 무손실 작동에 의존하면 훨씬 더 간단한 전송이 가능하며, 여기서 간단한 Go-Back-N을 사용하여 드물게 발생하는 손실로부터 복구하므로 전송 상태가 훨씬 작아지고 송수신 처리가 더 간단해집니다. 손상으로 인한 패킷 손실을 더욱 줄이기 위해 LLR(수신기에서 FCS 체크섬이 실패할 때 패킷을 재전송하는 스위치 기능)을 사용할 수 있는 경우 활성화됩니다. Go-Back-N 전송을 효율적으로 지원하기 위해 네트워크는 PFC 또는 최신 CBFC를 사용하여 XPU 간에 무손실 작동을 활성화하도록 구성됩니다. 흐름 제어 및 결과적인 HOL(Head-of-Line) 차단을 방지하기 위해 최첨단 혼잡 제어를 엔드포인트에서 사용해야 합니다. XPU당 여러 네트워크 인터페이스를 사용한다는 것은 트래픽이 외부 모듈(예: XPU)에서 해당 인터페이스를 통해 로드 밸런싱되어야 함을 의미합니다. 단일 SUE 인스턴스가 여러 포트를 제공하는 경우 해당 네트워크 인스턴스는 정렬되지 않은 모드에서 포트/평면에서만 로드 밸런싱할 수 있습니다. 즉, 로드 밸런싱 계층은 모든 스케일 업 인터페이스의 모든 평면에서 트래픽을 분산해야 합니다. 이는 SUE 위에서 수행됩니다.", "image": "assets/slides/slide_37_s3.jpg", "video": null, "steps": ["assets/slides/slide_37_s0.jpg", "assets/slides/slide_37_s1.jpg", "assets/slides/slide_37_s2.jpg", "assets/slides/slide_37_s3.jpg"], "trans": "fade", "step_fx": [{"kind": "layer-pop", "src": "assets/overlays/ov_37_s1.png", "x": 2.5, "y": 19.778, "w": 37.062, "h": 54.778, "dir": "from-left", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_37_s2.png", "x": 14.812, "y": 25.333, "w": 83.938, "h": 70.556, "dir": "from-bottom", "isExit": false}, {"kind": "layer-pop", "src": "assets/overlays/ov_37_s3.png", "x": 2.312, "y": 49.667, "w": 96.438, "h": 46.333, "dir": "from-bottom", "isExit": false}]}, {"index": 38, "hidden": false, "title": "Open Ethernet AI Interconnection의 청사진", "text": "Open Ethernet AI Interconnection의 청사진", "notes": "단순 하드웨어 랙 납품부터\nㅇ 수냉 시스템 공급\nㅇ AI Rack Scale\nㅇ Open Ethernet Scale-Out/Scale-UP\nㅇ 완전한 Turnkey AI 풀스택 서비스\n가장 까다로운 AI 워크로드를 구동하기 위해 확장 가능한 인프라를 구축하려면 가장 강력한 연산 요소에서 출발해야 합니다.\n클라우드 및 AI 클라우드 Use Case를 구체적으로 살펴보면 여기에 나열된 과제들은 매우 보편적입니다.\n당사는 이 AMD 플랫폼을 통해 AI 시장의 Scale-up 영역에서 NVIDIA가 가져왔던 독점적 지위에 본격적으로 도전하고자 합니다.\nHelios는 AMD의 차세대 MI455 GPU와 차세대 CPU 제품군인 Venice의 결합을 기반으로 구축됩니다.\nAMD는 Open Compute 커뮤니티, 특히 Meta와 매우 긴밀히 협력하여 Helios Rack-scale 아키텍처를 정의했습니다. OCP 내에서 새롭게 정의된 랙 Form Factor인 ORW(Open Rack Wide)가 Helios 시스템을 수용하는 기반 인프라입니다.\n네트워킹 혁신 측면에서 보면 Scale-out Fabric에는 Ultra Ethernet이 도입되고 있으며,\nHPE는 Slingshot 팀의 참여를 통해 해당 컨소시엄의 핵심 기반 역할을 해왔습니다.\n시스템 내부의 디바이스 간 고효율 통신을 위해서는 UALink(Ultra Accelerator Link) 프로토콜로 전환하고 있습니다.\n물론 시스템 가동 시간(Uptime)을 유지하기 위한 최상의 전력 및 냉각 기술이 필수적이며,\nScale-up 영역에서는 이미 수많은 데이터 센터 고객이 사용 중인 검증된 Juniper QFX 패밀리 기술을 활용합니다.\n또한 HPE의 End-to-End 서비스를 통해 단순 하드웨어 랙 납품부터 완전한 Turnkey 구축까지 고객이 원하는 모든 수준의 서비스를 제공할 수 있습니다.", "image": "assets/slides/slide_38.jpg", "video": null, "steps": ["assets/slides/slide_38.jpg"], "trans": "fade", "step_fx": []}, {"index": 39, "hidden": false, "title": "Hardware is HOT again!", "text": "Hardware is HOT again!", "notes": "하드웨어가 뜨거워 지고 있습니다.!\n하드웨어가 다시 뜨고 있습니다.!\n여기 있는 QR 코드를 통해 H/W is now HOT again! 을 알아 보세요!\nㅇ \"Open Ethernet” Scale-UP / Scale-Out 아키텍쳐를 제공하는 유일한 Vendor\nㅇ 1.6Tbps for Scale-Out per port\nㅇ 14.4Tbps for Scale-Up per GPU\n감사합니다.", "image": "assets/slides/slide_39.jpg", "video": null, "steps": ["assets/slides/slide_39.jpg"], "trans": "fade", "step_fx": []}, {"index": 40, "hidden": false, "title": "Thank you", "text": "Thank you\nConfidential | Authorized HPE Partner Use Only\n40", "notes": "", "image": "assets/slides/slide_40.jpg", "video": null, "steps": ["assets/slides/slide_40.jpg"], "trans": "fade", "step_fx": []}];
     const TOTAL = SLIDES.length;
     const isPresenterMode = new URLSearchParams(window.location.search).get("presenter") === "1";
 
     let curIdx = 0;
     let curStep = 0;
     let lastRenderedUrl = "";
+    let popCommitTimer = null;
+    let fxMode = "MORPH"; // MORPH | ULTRA | SIMPLE
     let notesOpen = false;
     let laserOn = false;
     let drawOn = false;
     let noteFontSize = isPresenterMode ? 18 : 14.5;
     let hudTimer = null;
 
-    // Cross-window sync (Main <-> Presenter Window)
-    const SYNC_KEY = "hpen_eson_esun_step_sync_v2";
+    const SYNC_KEY = "hpen_eson_esun_step_sync_v3";
     const bc = ("BroadcastChannel" in window) ? new BroadcastChannel(SYNC_KEY) : null;
 
     function broadcastState(idx, step) {
@@ -383,6 +478,18 @@
       }
     });
 
+    function cycleFxMode() {
+      const modes = ["MORPH", "ULTRA", "SIMPLE"];
+      fxMode = modes[(modes.indexOf(fxMode) + 1) % modes.length];
+      const labels = { MORPH: "✨ 모핑", ULTRA: "🌊 울트라", SIMPLE: "⚡ 심플" };
+      const durMap = { MORPH: ["720ms", "660ms"], ULTRA: ["920ms", "820ms"], SIMPLE: ["300ms", "280ms"] };
+      document.documentElement.style.setProperty("--morph-dur", durMap[fxMode][0]);
+      document.documentElement.style.setProperty("--pop-dur", durMap[fxMode][1]);
+      const btn = document.getElementById("btn-fx-mode");
+      btn.innerText = labels[fxMode];
+      btn.classList.toggle("active", fxMode !== "SIMPLE");
+    }
+
     function getNextFrameInfo(idx, step) {
       const s = SLIDES[idx];
       if (step < s.steps.length - 1) {
@@ -395,16 +502,114 @@
       return null;
     }
 
-    function pickTransitionClass(sameSlide, transType) {
-      if (sameSlide) return "fx-step";
-      if (transType === "morph") return "fx-morph";
-      if (transType === "wipe" || transType === "reveal") return "fx-wipe";
-      if (transType === "split") return "fx-split";
-      return "fx-fade";
+    function triggerLightSweep() {
+      if (fxMode === "SIMPLE") return;
+      const sw = document.getElementById("morph-light-sweep");
+      sw.className = "";
+      void sw.offsetWidth;
+      sw.className = "run-sweep";
+    }
+
+    function resetLayers() {
+      clearTimeout(popCommitTimer);
+      const ov = document.getElementById("step-overlay-img");
+      ov.style.display = "none";
+      ov.className = "";
+    }
+
+    function renderStageTransition(prevIdx, prevStep, nextIdx, nextStep) {
+      const s = SLIDES[nextIdx];
+      const targetUrl = s.steps[nextStep];
+      const backImg = document.getElementById("slide-img-back");
+      const frontImg = document.getElementById("slide-img-front");
+      const ovImg = document.getElementById("step-overlay-img");
+
+      resetLayers();
+
+      // First render (no transition)
+      if (!lastRenderedUrl || lastRenderedUrl === targetUrl) {
+        backImg.className = "slide-layer";
+        frontImg.className = "slide-layer";
+        backImg.src = targetUrl;
+        frontImg.src = targetUrl;
+        lastRenderedUrl = targetUrl;
+        return;
+      }
+
+      const sameSlide = (prevIdx === nextIdx);
+      const isForward = (nextIdx > prevIdx) || (sameSlide && nextStep > prevStep);
+
+      // CASE 1: Same slide, stepping forward 1 click with an extracted transparent overlay layer!
+      if (sameSlide && nextStep === prevStep + 1 && s.step_fx && s.step_fx[prevStep] && s.step_fx[prevStep].kind === "layer-pop" && fxMode !== "SIMPLE") {
+        const fx = s.step_fx[prevStep];
+        // Lock base frame on previous step so background NEVER moves/flickers
+        backImg.className = "slide-layer";
+        frontImg.className = "slide-layer";
+        backImg.src = lastRenderedUrl;
+        frontImg.src = lastRenderedUrl;
+
+        // Place transparent newly-added shapes at exact coordinates and animate with spring physics!
+        ovImg.style.left = `${fx.x}%`;
+        ovImg.style.top = `${fx.y}%`;
+        ovImg.style.width = `${fx.w}%`;
+        ovImg.style.height = `${fx.h}%`;
+        ovImg.src = fx.src;
+        ovImg.style.display = "block";
+        ovImg.className = "";
+        void ovImg.offsetWidth;
+
+        const popCls = fx.isExit ? "pop-exit" : `pop-${fx.dir}`;
+        ovImg.classList.add(popCls);
+
+        lastRenderedUrl = targetUrl;
+        const durMs = fxMode === "ULTRA" ? 840 : 680;
+        popCommitTimer = setTimeout(() => {
+          frontImg.src = targetUrl;
+          backImg.src = targetUrl;
+          ovImg.style.display = "none";
+          ovImg.className = "";
+        }, durMs);
+        return;
+      }
+
+      // CASE 2: Slide-to-Slide (or full-frame step / backward step) -> Synchronized Cinematic Morph!
+      backImg.className = "slide-layer";
+      frontImg.className = "slide-layer";
+      backImg.src = lastRenderedUrl;
+      frontImg.src = targetUrl;
+      void frontImg.offsetWidth;
+
+      if (fxMode === "SIMPLE") {
+        frontImg.classList.add("in-simple");
+      } else if (sameSlide) {
+        // Full-frame step change or stepping backward -> smooth optical morph dissolve
+        backImg.classList.add(isForward ? "out-morph-fwd" : "out-morph-bck");
+        frontImg.classList.add(isForward ? "in-morph-fwd" : "in-morph-bck");
+      } else if (s.trans === "morph" || fxMode === "ULTRA") {
+        // Native PowerPoint Morph slides or Ultra mode -> lush optical zoom-morph + HPE light sweep
+        backImg.classList.add(isForward ? "out-morph-fwd" : "out-morph-bck");
+        frontImg.classList.add(isForward ? "in-morph-fwd" : "in-morph-bck");
+        triggerLightSweep();
+      } else if (s.trans === "wipe" || s.trans === "reveal") {
+        backImg.classList.add(isForward ? "out-depth-fwd" : "out-depth-bck");
+        frontImg.classList.add("in-wipe");
+        triggerLightSweep();
+      } else if (s.trans === "split") {
+        backImg.classList.add(isForward ? "out-depth-fwd" : "out-depth-bck");
+        frontImg.classList.add("in-split");
+        triggerLightSweep();
+      } else {
+        // Default sleek 3D Depth-Morph transition (directional!)
+        backImg.classList.add(isForward ? "out-depth-fwd" : "out-depth-bck");
+        frontImg.classList.add(isForward ? "in-depth-fwd" : "in-depth-bck");
+        triggerLightSweep();
+      }
+
+      lastRenderedUrl = targetUrl;
     }
 
     function goTo(idx, step = 0, sync = true) {
-      const prevIdx = curIdx;
+      const prevIdx = curIdx, prevStep = curStep;
       curIdx = Math.max(0, Math.min(TOTAL - 1, idx));
       const s = SLIDES[curIdx];
       curStep = Math.max(0, Math.min(s.steps.length - 1, step));
@@ -414,31 +619,12 @@
       const stepSuffix = s.steps.length > 1 ? ` (Step ${curStep + 1}/${s.steps.length})` : "";
 
       if (!isPresenterMode) {
-        if (!sameSlide) {
-          closeVideoOverlay();
-          clearDrawing();
-        }
-
-        const backImg = document.getElementById("slide-img-back");
-        const frontImg = document.getElementById("slide-img-front");
-
-        // Double-buffered animation: place previous frame in back, animate new frame in front!
-        if (lastRenderedUrl && lastRenderedUrl !== targetUrl) {
-          backImg.src = lastRenderedUrl;
-          frontImg.className = "slide-layer";
-          void frontImg.offsetWidth; // trigger reflow
-          frontImg.src = targetUrl;
-          frontImg.classList.add(pickTransitionClass(sameSlide, s.trans));
-        } else {
-          backImg.src = targetUrl;
-          frontImg.src = targetUrl;
-        }
-        lastRenderedUrl = targetUrl;
+        if (!sameSlide) { closeVideoOverlay(); clearDrawing(); }
+        renderStageTransition(prevIdx, prevStep, curIdx, curStep);
 
         document.getElementById("slide-counter").innerText = `${curIdx + 1} / ${TOTAL}`;
         document.getElementById("top-slide-title").innerText = s.title + stepSuffix;
 
-        // Render clickable step dots
         const dotsEl = document.getElementById("step-dots");
         if (s.steps.length > 1) {
           dotsEl.style.display = "inline-flex";
@@ -446,8 +632,7 @@
             `<span class="step-dot ${si < curStep ? 'done' : (si === curStep ? 'current' : '')}" title="Step ${si+1}/${s.steps.length}" onclick="goTo(${curIdx}, ${si})"></span>`
           ).join("");
         } else {
-          dotsEl.style.display = "none";
-          dotsEl.innerHTML = "";
+          dotsEl.style.display = "none"; dotsEl.innerHTML = "";
         }
 
         const frac = (curIdx + (curStep + 1) / s.steps.length) / TOTAL;
@@ -462,9 +647,7 @@
           nextBox.style.display = "block";
           document.getElementById("notes-next-label").innerText = nextInfo.label;
           document.getElementById("notes-next-img").src = nextInfo.url;
-        } else {
-          nextBox.style.display = "none";
-        }
+        } else nextBox.style.display = "none";
 
         history.replaceState(null, "", `#slide-${curIdx + 1}` + (curStep > 0 ? `-s${curStep}` : ""));
       } else {
@@ -476,10 +659,17 @@
         document.getElementById("pres-notes-body").innerText = s.notes || "(이 슬라이드에 작성된 발표자 노트가 없습니다.)";
       }
 
-      // Preload upcoming step(s) and next slide for instant zero-lag transitions
+      // Preload upcoming step images, transparent overlays, and next slide
       const preloadUrls = [];
-      for (let k = curStep + 1; k < Math.min(s.steps.length, curStep + 4); k++) preloadUrls.push(s.steps[k]);
-      if (curIdx + 1 < TOTAL) preloadUrls.push(SLIDES[curIdx + 1].steps[0]);
+      for (let k = curStep + 1; k < Math.min(s.steps.length, curStep + 4); k++) {
+        preloadUrls.push(s.steps[k]);
+        if (s.step_fx && s.step_fx[k - 1] && s.step_fx[k - 1].src) preloadUrls.push(s.step_fx[k - 1].src);
+      }
+      if (curIdx + 1 < TOTAL) {
+        const ns = SLIDES[curIdx + 1];
+        preloadUrls.push(ns.steps[0]);
+        if (ns.step_fx && ns.step_fx[0] && ns.step_fx[0].src) preloadUrls.push(ns.step_fx[0].src);
+      }
       preloadUrls.forEach(u => { const im = new Image(); im.src = u; });
 
       if (sync) broadcastState(curIdx, curStep);
@@ -492,15 +682,11 @@
     }
     function prevAction() {
       if (curStep > 0) goTo(curIdx, curStep - 1);
-      else if (curIdx > 0) {
-        const ps = SLIDES[curIdx - 1];
-        goTo(curIdx - 1, ps.steps.length - 1);
-      }
+      else if (curIdx > 0) goTo(curIdx - 1, SLIDES[curIdx - 1].steps.length - 1);
     }
     function nextSlideSkip() { if (curIdx < TOTAL - 1) goTo(curIdx + 1, 0); }
     function prevSlideSkip() { if (curIdx > 0) goTo(curIdx - 1, 0); }
 
-    // Video Overlay
     function openVideoOverlay() {
       const s = SLIDES[curIdx]; if (!s || !s.video) return;
       const ov = document.getElementById("video-overlay"), v = document.getElementById("slide-video");
@@ -576,24 +762,21 @@
     }
 
     function toggleLaser() {
-      laserOn = !laserOn;
-      if (laserOn && drawOn) toggleDraw();
+      laserOn = !laserOn; if (laserOn && drawOn) toggleDraw();
       document.getElementById("btn-laser").classList.toggle("active", laserOn);
       document.getElementById("laser-dot").style.display = laserOn ? "block" : "none";
       document.body.style.cursor = laserOn ? "none" : "default";
     }
     let isDrawing = false;
     function toggleDraw() {
-      drawOn = !drawOn;
-      if (drawOn && laserOn) toggleLaser();
+      drawOn = !drawOn; if (drawOn && laserOn) toggleLaser();
       document.getElementById("btn-draw").classList.toggle("active", drawOn);
       document.getElementById("draw-canvas").classList.toggle("drawing", drawOn);
       syncCanvasSize();
     }
     function syncCanvasSize() {
       const c = document.getElementById("draw-canvas"), f = document.getElementById("slide-frame");
-      if (!c || !f) return;
-      if (c.width !== f.clientWidth || c.height !== f.clientHeight) { c.width = f.clientWidth; c.height = f.clientHeight; }
+      if (c && f && (c.width !== f.clientWidth || c.height !== f.clientHeight)) { c.width = f.clientWidth; c.height = f.clientHeight; }
     }
     function clearDrawing() { const c = document.getElementById("draw-canvas"); if (c) c.getContext("2d").clearRect(0, 0, c.width, c.height); }
     function toggleFullscreen() { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); else document.exitFullscreen().catch(() => {}); }
@@ -602,8 +785,7 @@
 
     let timerSec = 0, timerRunning = true;
     function tickTimer() {
-      if (!timerRunning) return;
-      timerSec++;
+      if (!timerRunning) return; timerSec++;
       const el = document.getElementById("pres-timer");
       if (el) el.innerText = `${String(Math.floor(timerSec/60)).padStart(2,'0')}:${String(timerSec%60).padStart(2,'0')}`;
     }
@@ -628,7 +810,6 @@
       if (laserOn) { const dot = document.getElementById("laser-dot"); dot.style.left = `${e.clientX}px`; dot.style.top = `${e.clientY}px`; }
     });
 
-    // Click on stage advances animation step cleanly (unless drawing/video)
     document.getElementById("slide-frame").addEventListener("click", (e) => {
       if (drawOn || e.target.closest("button") || e.target.closest("video")) return;
       nextAction();
@@ -636,8 +817,7 @@
 
     const drawCanvas = document.getElementById("draw-canvas");
     drawCanvas.addEventListener("mousedown", (e) => {
-      if (!drawOn) return;
-      syncCanvasSize(); isDrawing = true;
+      if (!drawOn) return; syncCanvasSize(); isDrawing = true;
       const r = drawCanvas.getBoundingClientRect(), ctx = drawCanvas.getContext("2d");
       ctx.strokeStyle = "#01a982"; ctx.lineWidth = 3.5; ctx.lineCap = "round";
       ctx.beginPath(); ctx.moveTo(e.clientX - r.left, e.clientY - r.top);
@@ -657,10 +837,7 @@
     });
 
     window.addEventListener("keydown", (e) => {
-      if (document.activeElement && document.activeElement.tagName === "INPUT") {
-        if (e.key === "Escape") toggleSearch();
-        return;
-      }
+      if (document.activeElement && document.activeElement.tagName === "INPUT") { if (e.key === "Escape") toggleSearch(); return; }
       if (e.key === "Escape") {
         closeVideoOverlay();
         document.querySelectorAll(".overlay-modal.active").forEach(m => m.classList.remove("active"));
@@ -673,6 +850,7 @@
       else if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace"].includes(e.key)) { e.preventDefault(); prevAction(); }
       else if (e.key === "Home") goTo(0, 0);
       else if (e.key === "End") goTo(TOTAL - 1, 0);
+      else if (e.key.toLowerCase() === "m" && !isPresenterMode) cycleFxMode();
       else if (e.key.toLowerCase() === "f" && !isPresenterMode) toggleFullscreen();
       else if (e.key.toLowerCase() === "g" && !isPresenterMode) toggleGrid();
       else if (e.key.toLowerCase() === "n" && !isPresenterMode) toggleNotes();
